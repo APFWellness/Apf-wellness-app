@@ -69,7 +69,7 @@ export default function ExerciseLibraryPage() {
         <input className="field" placeholder="Equipment" value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value })} />
         <textarea className="field min-h-24" placeholder="Coaching cues" value={form.cues} onChange={(e) => setForm({ ...form, cues: e.target.value })} />
         <input className="field" placeholder="Video URL" value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} />
-        <input className="field" type="file" accept="video/*,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input className="field" type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/gif,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <button className="btn btn-primary" type="submit">{editing ? "Save changes" : "Add to library"}</button>
       </form>
       <div className="grid gap-3">

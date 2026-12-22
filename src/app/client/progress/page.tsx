@@ -88,7 +88,7 @@ export default function ProgressPage() {
       <form className="card grid gap-2 p-4" onSubmit={(event) => void savePhoto(event)}>
         <h2 className="display text-2xl">Progress photo</h2>
         <input className="field" placeholder="Caption" value={caption} onChange={(e) => setCaption(e.target.value)} />
-        <input className="field" type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input className="field" type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <button className="btn btn-blush" type="submit">Add photo entry</button>
       </form>
       <div className="grid gap-3 sm:grid-cols-2">

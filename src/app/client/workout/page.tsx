@@ -170,7 +170,7 @@ export default function WorkoutPlayerPage() {
           </p>
           {move.video_url ? (
             <div className="overflow-hidden rounded-2xl bg-black">
-              {move.video_url.includes("youtube.com") || move.video_url.includes("youtu.be") ? (
+              {youtubeEmbed(move.video_url) ? (
                 <iframe className="aspect-video w-full" src={youtubeEmbed(move.video_url)} title={move.exercise_name} allowFullScreen />
               ) : (
                 <video className="w-full" controls src={move.video_url} />
@@ -232,9 +232,11 @@ export default function WorkoutPlayerPage() {
 function youtubeEmbed(url: string) {
   try {
     const parsed = new URL(url);
-    const id = parsed.hostname.includes("youtu.be") ? parsed.pathname.slice(1) : parsed.searchParams.get("v");
-    return id ? `https://www.youtube.com/embed/${id}` : url;
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "youtu.be") return "";
+    const id = host === "youtu.be" ? parsed.pathname.slice(1) : parsed.searchParams.get("v");
+    return id && /^[\w-]{6,}$/.test(id) ? `https://www.youtube.com/embed/${id}` : "";
   } catch {
-    return url;
+    return "";
   }
 }

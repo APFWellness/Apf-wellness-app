@@ -3,6 +3,7 @@ import { badRequest, json, notFound, requireViewer, type Viewer } from "@/lib/au
 import { sql, sqlOne } from "@/lib/db";
 import { addDays, dateOnly, startOfWeek, studioToday, studioWeekday } from "@/lib/dates";
 import { searchOpenFoodFacts } from "@/lib/food-search";
+import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
 import {
   CLIENT_COOKIE,
@@ -184,7 +185,9 @@ async function route(
   viewer: Viewer,
 ) {
   const [a, b, c, d] = path;
-  const body = method === "GET" || method === "DELETE" ? {} : await readJson(request);
+  const body = method === "GET" || method === "DELETE" || (a === "media" && method === "POST")
+    ? {}
+    : await readJson(request);
   if (viewer.kind === "client" && !clientAllowed(method, path)) {
     return json({ error: "Coach access required" }, 403);
   }
@@ -2131,11 +2134,11 @@ async function uploadMedia(request: Request, viewer: Viewer) {
   const file = form.get("file");
   if (!(file instanceof File)) return badRequest("Choose a file");
   if (file.size > 6 * 1024 * 1024) return badRequest("File must be 6 MB or smaller");
-  const mime = file.type || "application/octet-stream";
-  if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
-    return badRequest("Upload an image or video clip");
-  }
   const bytes = Buffer.from(await file.arrayBuffer());
+  const mime = sniffMediaType(bytes);
+  if (!mime) {
+    return badRequest("Upload a JPEG, PNG, GIF, WebP, MP4, WebM, or QuickTime file");
+  }
   const id = randomUUID();
   await sql(
     "insert into media (id, scope, mime, filename, bytes) values ($1,$2,$3,$4,$5)",
