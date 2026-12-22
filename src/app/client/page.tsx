@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { WeekSchedule } from "@/components/week-schedule";
 import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
+import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
+import type { SuggestMacro } from "@/lib/food-suggestions";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 
@@ -101,8 +103,8 @@ export default function ClientTodayPage() {
           <p>{data.workout?.focus ?? (data.calendarLabel || data.optionalSaturday || "Use today for mobility, steps, and protein.")}</p>
           {data.workout?.phase_name ? <p className="text-sm text-muted">{data.workout.phase_name}</p> : null}
           {data.workout && (
-            <Link className="btn btn-blush w-full" href={`/client/workout?workoutId=${data.workout.id}`}>
-              {data.session?.status === "completed" ? "Review workout" : data.session ? "Continue workout" : "Start workout"}
+            <Link className="btn btn-blush w-full" href={`/client/workout?workoutId=${data.workout.id}&from=/client`}>
+              {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Start workout"}
             </Link>
           )}
         </div>
@@ -120,6 +122,8 @@ export default function ClientTodayPage() {
       )}
 
       <TodayMacros
+        clientId={data.client.id}
+        onLogged={() => void load()}
         dayLabel={formatStudioDate(data.today, "long")}
         calories={calories}
         calorieGoal={calorieGoal}
@@ -234,6 +238,8 @@ function TodayCardio({
 }
 
 function TodayMacros({
+  clientId,
+  onLogged,
   dayLabel,
   calories,
   calorieGoal,
@@ -250,6 +256,8 @@ function TodayMacros({
   remaining,
   caloriePct,
 }: {
+  clientId: string;
+  onLogged: () => void;
   dayLabel: string;
   calories: number;
   calorieGoal: number;
@@ -267,6 +275,14 @@ function TodayMacros({
   caloriePct: number;
 }) {
   const [macroView, setMacroView] = useMacroView();
+  const [suggestMacro, setSuggestMacro] = useState<SuggestMacro | null>(null);
+  const remainingMacros = {
+    calories: remaining,
+    protein: proteinGoal - protein,
+    carbs: carbGoal - carbs,
+    fats: fatGoal - fats,
+    fiber: fiberGoal - fiber,
+  };
   return (
     <section className="card p-5">
       <div className="flex items-center justify-between gap-3">
@@ -286,6 +302,7 @@ function TodayMacros({
       <div className="mt-4">
         <MacroSummaryRows
           mode={macroView}
+          onSelectMacro={setSuggestMacro}
           values={{
             protein,
             proteinGoal,
@@ -300,6 +317,19 @@ function TodayMacros({
           }}
         />
       </div>
+      <div className="mt-4">
+        <WhatCanIEatButton clientId={clientId} remaining={remainingMacros} onLogged={onLogged} />
+      </div>
+      {suggestMacro && (
+        <WhatCanIEatDialog
+          clientId={clientId}
+          remaining={remainingMacros}
+          macro={suggestMacro}
+          onMacro={setSuggestMacro}
+          onClose={() => setSuggestMacro(null)}
+          onLogged={onLogged}
+        />
+      )}
       <Link href="/client/nutrition" className="btn btn-ghost mt-4 w-full">Open nutrition diary</Link>
     </section>
   );

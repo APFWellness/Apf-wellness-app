@@ -563,8 +563,11 @@ async function route(
   if (a === "habits" && !b && method === "GET") return listHabits(viewer, url);
   if (a === "habits" && !b && method === "POST") return addHabit(viewer, body);
 
+  if (a === "sessions" && !b && method === "GET") return listSessions(viewer, url);
   if (a === "sessions" && !b && method === "POST") return startSession(viewer, body);
   if (a === "sessions" && b && !c && method === "GET") return getSession(viewer, b);
+  if (a === "sessions" && b && !c && method === "PATCH") return updateSession(viewer, b, body);
+  if (a === "sessions" && b && !c && method === "DELETE") return discardSession(viewer, b);
   if (a === "sessions" && b && c === "sets" && method === "POST") return logSet(viewer, b, body);
   if (a === "sessions" && b && c === "complete" && method === "POST") return completeSession(viewer, b);
 
@@ -675,7 +678,9 @@ async function sessionInScope(viewer: Viewer, sessionId: string) {
     [sessionId, viewer.scope],
   );
   if (!session) return null;
-  if (viewer.kind === "client" && viewer.clientId !== session.client_id) return null;
+  if (viewer.kind === "client" && viewer.clientId !== session.client_id) {
+    throw new ClientAccessDenied("You can only open your own workout logs");
+  }
   if (viewer.kind === "trainer") await clientInScope(viewer, session.client_id);
   return session;
 }
@@ -1011,7 +1016,7 @@ async function getClient(viewer: Viewer, clientId: string) {
   );
   if (!client) return notFound("Client not found");
   const sessions = await sql(
-    `select s.*, w.name as workout_name, w.week_number, w.day_number
+    `select s.*, w.name as workout_name, w.week_number, w.day_number, s.workout_id
      from workout_sessions s
      join workouts w on w.id = s.workout_id
      where s.client_id = $1
@@ -2565,6 +2570,21 @@ async function toggleHabit(viewer: Viewer, body: Record<string, unknown>) {
   return json({ ok: true });
 }
 
+async function listSessions(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const rows = await sql<Record<string, unknown>>(
+    `select s.id, s.workout_id, s.status, s.started_at, s.completed_at, w.name as workout_name
+     from workout_sessions s
+     join workouts w on w.id = s.workout_id
+     where s.client_id = $1
+     order by s.started_at desc
+     limit 30`,
+    [clientId],
+  );
+  return json(rows);
+}
+
 async function startSession(viewer: Viewer, body: Record<string, unknown>) {
   const clientId = str(body.client_id);
   const workoutId = str(body.workout_id);
@@ -2573,13 +2593,14 @@ async function startSession(viewer: Viewer, body: Record<string, unknown>) {
   const workout = await workoutInScope(viewer, workoutId);
   if (!workout) return notFound("Workout not found");
   if (String(workout.program_id) !== String(client.program_id ?? "")) return notFound("Workout not found");
-  const open = await sqlOne<Record<string, unknown>>(
+  const existing = await sqlOne<Record<string, unknown>>(
     `select * from workout_sessions
-     where client_id = $1 and workout_id = $2 and status = 'in_progress'
-     order by started_at desc limit 1`,
+     where client_id = $1 and workout_id = $2
+     order by case when status = 'in_progress' then 0 else 1 end, started_at desc
+     limit 1`,
     [clientId, workoutId],
   );
-  if (open) return getSession(viewer, String(open.id));
+  if (existing) return getSession(viewer, String(existing.id));
   const id = randomUUID();
   await sql(
     "insert into workout_sessions (id, client_id, workout_id, status) values ($1,$2,$3,'in_progress')",
@@ -2598,7 +2619,10 @@ async function getSession(viewer: Viewer, sessionId: string) {
     [sessionId, viewer.scope],
   );
   if (!session) return notFound("Session not found");
-  if (viewer.kind === "client" && viewer.clientId !== String(session.client_id)) return notFound("Session not found");
+  if (viewer.kind === "client" && viewer.clientId !== String(session.client_id)) {
+    return json({ error: "You can only open your own workout logs" }, 403);
+  }
+  if (viewer.kind === "trainer") await clientInScope(viewer, String(session.client_id));
   const exercises = await sql<Record<string, unknown>>(
     `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
      from workout_exercises we
@@ -2653,6 +2677,9 @@ async function getSession(viewer: Viewer, sessionId: string) {
 async function logSet(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
   const session = await sessionInScope(viewer, sessionId);
   if (!session) return notFound("Session not found");
+  if (viewer.kind === "client" && viewer.clientId !== session.client_id) {
+    return json({ error: "You can only edit your own workout logs" }, 403);
+  }
   const workoutExerciseId = str(body.workout_exercise_id);
   const setNumber = num(body.set_number);
   if (!workoutExerciseId || setNumber < 1) return badRequest("Set details are required");
@@ -2677,11 +2704,54 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
 async function completeSession(viewer: Viewer, sessionId: string) {
   const session = await sessionInScope(viewer, sessionId);
   if (!session) return notFound("Session not found");
+  if (viewer.kind === "client" && viewer.clientId !== session.client_id) {
+    return json({ error: "You can only edit your own workout logs" }, 403);
+  }
   await sql(
-    "update workout_sessions set status = 'completed', completed_at = now() where id = $1",
+    `update workout_sessions
+     set status = 'completed', completed_at = coalesce(completed_at, now())
+     where id = $1`,
     [sessionId],
   );
   return getSession(viewer, sessionId);
+}
+
+async function updateSession(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
+  const session = await sessionInScope(viewer, sessionId);
+  if (!session) return notFound("Session not found");
+  if (viewer.kind !== "client" || viewer.clientId !== session.client_id) {
+    return json({ error: "You can only edit your own workout logs" }, 403);
+  }
+  if (typeof body.notes === "string") {
+    await sql("update workout_sessions set notes = $2 where id = $1", [sessionId, body.notes.slice(0, 2000)]);
+  }
+  if (body.status === "completed") {
+    await sql(
+      `update workout_sessions
+       set status = 'completed', completed_at = coalesce(completed_at, now())
+       where id = $1`,
+      [sessionId],
+    );
+  }
+  return getSession(viewer, sessionId);
+}
+
+async function discardSession(viewer: Viewer, sessionId: string) {
+  const session = await sqlOne<{ id: string; client_id: string; status: string }>(
+    `select s.id, s.client_id, s.status from workout_sessions s join clients c on c.id = s.client_id
+     where s.id = $1 and c.scope = $2`,
+    [sessionId, viewer.scope],
+  );
+  if (!session) return notFound("Session not found");
+  if (viewer.kind !== "client" || viewer.clientId !== session.client_id) {
+    return json({ error: "You can only discard your own workout" }, 403);
+  }
+  if (session.status !== "in_progress") {
+    return badRequest("Only an in-progress workout can be discarded");
+  }
+  await sql("delete from set_logs where session_id = $1", [sessionId]);
+  await sql("delete from workout_sessions where id = $1", [sessionId]);
+  return json({ ok: true });
 }
 
 async function getNutrition(viewer: Viewer, url: URL) {

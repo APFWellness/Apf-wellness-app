@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { formatRest, playRestChime, RestTimer } from "@/components/rest-timer";
@@ -28,11 +28,12 @@ type Move = {
 };
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: number | null; reps: number | null; completed: boolean };
 type SessionPayload = {
-  session: { id: string; status: string; workout_name: string };
+  session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string };
   exercises: Move[];
   logs: Log[];
   previousLogs: Log[];
 };
+type HistoryRow = { id: string; workout_id: string; workout_name: string; status: string; started_at: string };
 type PhaseWorkout = {
   id: string;
   name: string;
@@ -60,12 +61,20 @@ function WorkoutScreen() {
   const search = useSearchParams();
   const workoutId = search.get("workoutId");
   if (!workoutId) return <WorkoutList />;
-  return <WorkoutPlayer workoutId={workoutId} clientId={search.get("clientId")} />;
+  return (
+    <WorkoutPlayer
+      workoutId={workoutId}
+      clientId={search.get("clientId")}
+      sessionId={search.get("sessionId")}
+      from={search.get("from")}
+    />
+  );
 }
 
 function WorkoutList() {
   const { me } = useSession();
   const [data, setData] = useState<WorkoutListPayload | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
   const [error, setError] = useState("");
   const clientId = me?.prefs.active_client_id;
 
@@ -74,6 +83,9 @@ function WorkoutList() {
     void api<WorkoutListPayload>(`/api/client-workouts?clientId=${clientId}`)
       .then(setData)
       .catch((err: Error) => setError(err.message));
+    void api<HistoryRow[]>(`/api/sessions?clientId=${clientId}`)
+      .then(setHistory)
+      .catch(() => setHistory([]));
   }, [clientId]);
 
   if (error) return <p className="card p-5">{error}</p>;
@@ -109,19 +121,48 @@ function WorkoutList() {
             </div>
             <Link
               className="btn btn-blush w-full"
-              href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}`}
+              href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
             >
-              {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Open Workout" : "Start Workout"}
+              {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Start Workout"}
             </Link>
           </article>
         ))}
       </div>
+      <section className="card divide-y divide-line">
+        <h2 className="display px-4 pt-4 text-2xl">Workout history</h2>
+        {history.length === 0 && <p className="p-4 text-muted">No workouts logged yet.</p>}
+        {history.map((session) => (
+          <Link
+            key={session.id}
+            className="flex items-center justify-between gap-3 p-4"
+            href={`/client/workout?workoutId=${session.workout_id}&sessionId=${session.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
+          >
+            <div>
+              <p className="font-bold">{session.workout_name}</p>
+              <p className="text-sm text-muted">{new Date(session.started_at).toLocaleString()}</p>
+            </div>
+            <span className="chip bg-cream">{session.status === "completed" ? "Completed" : "In progress"}</span>
+          </Link>
+        ))}
+      </section>
     </div>
   );
 }
 
-function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: string | null }) {
+function WorkoutPlayer({
+  workoutId,
+  clientId,
+  sessionId,
+  from,
+}: {
+  workoutId: string;
+  clientId: string | null;
+  sessionId: string | null;
+  from: string | null;
+}) {
   const { me } = useSession();
+  const router = useRouter();
+  const returnTo = from === "/client" ? "/client" : "/client/workout";
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
   const [payload, setPayload] = useState<SessionPayload | null>(null);
@@ -134,22 +175,27 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
   const [drafts, setDrafts] = useState<Record<string, { weight: string; reps: string }>>({});
   const [extraSets, setExtraSets] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
+  const [notes, setNotes] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     if (!activeClientId) return;
     setPayload(null);
     setSummary(false);
     setError("");
-    void api<SessionPayload>("/api/sessions", {
-      method: "POST",
-      body: JSON.stringify({ client_id: activeClientId, workout_id: workoutId }),
-    })
+    const request = sessionId
+      ? api<SessionPayload>(`/api/sessions/${sessionId}`)
+      : api<SessionPayload>("/api/sessions", {
+          method: "POST",
+          body: JSON.stringify({ client_id: activeClientId, workout_id: workoutId }),
+        });
+    void request
       .then((session) => {
         setPayload(session);
-        if (session.session.status === "completed") setSummary(true);
+        setNotes(session.session.notes ?? "");
       })
       .catch((err: Error) => setError(err.message));
-  }, [activeClientId, workoutId]);
+  }, [activeClientId, workoutId, sessionId]);
 
   useEffect(() => {
     if (!restRunning || restLeft <= 0) return;
@@ -184,8 +230,8 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
   }
 
   const back = (
-    <Link className="btn btn-ghost" href="/client/workout">
-      ← Back to Workouts
+    <Link className="btn btn-ghost" href={returnTo}>
+      {returnTo === "/client" ? "← Back to Home" : "← Back to Workouts"}
     </Link>
   );
 
@@ -218,11 +264,45 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
     if (move.rest_seconds > 0) startRest(move.rest_seconds);
   }
 
+  async function saveNotes() {
+    if (!payload) return;
+    const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ notes }),
+    });
+    setPayload(next);
+  }
+
   async function finish() {
     if (!payload) return;
+    await saveNotes();
     const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/complete`, { method: "POST" });
     setPayload(next);
     setSummary(true);
+  }
+
+  async function discard() {
+    if (!payload) return;
+    await api(`/api/sessions/${payload.session.id}`, { method: "DELETE" });
+    router.push(returnTo);
+  }
+
+  async function toggleSet(move: Move, setNumber: number, completed: boolean) {
+    if (!payload) return;
+    const key = `${move.id}-${setNumber}`;
+    const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
+    const draft = drafts[key] ?? { weight: logged?.weight?.toString() ?? "", reps: logged?.reps?.toString() ?? "" };
+    const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/sets`, {
+      method: "POST",
+      body: JSON.stringify({
+        workout_exercise_id: move.id,
+        set_number: setNumber,
+        weight: draft.weight,
+        reps: draft.reps,
+        completed,
+      }),
+    });
+    setPayload(next);
   }
 
   if (summary) {
@@ -234,7 +314,7 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout complete</p>
           <h1 className="display text-4xl">{payload.session.workout_name}</h1>
           <p>{completed} sets logged.</p>
-          <button className="btn btn-primary" onClick={() => setSummary(false)}>Review sets</button>
+          <button className="btn btn-primary" onClick={() => setSummary(false)}>Edit workout</button>
         </div>
       </div>
     );
@@ -247,6 +327,9 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout player</p>
         <h1 className="display text-3xl">{payload.session.workout_name}</h1>
         <p className="text-sm text-muted">{payload.exercises.length} exercises</p>
+        {payload.session.status === "completed" ? (
+          <p className="mt-1 text-sm font-bold text-[#2f6f4e]">Submitted workout. Changes save to this same log.</p>
+        ) : null}
       </div>
       <RestTimer
         duration={restDuration}
@@ -336,6 +419,14 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
                               value={draft.reps}
                               onChange={(e) => setDrafts({ ...drafts, [key]: { ...draft, reps: e.target.value } })}
                             />
+                            <label className="flex items-center gap-2 text-sm font-bold">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(logged?.completed)}
+                                onChange={(event) => void toggleSet(move, setNumber, event.target.checked)}
+                              />
+                              Done
+                            </label>
                             <button className={`btn ${logged?.completed ? "btn-blush" : "btn-primary"}`} type="button" onClick={() => void logSet(move, setNumber)}>
                               {logged?.completed ? "Saved" : "Log"}
                             </button>
@@ -361,7 +452,29 @@ function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: s
         </div>
       ))}
 
-      <button className="btn btn-blush w-full" type="button" onClick={() => void finish()}>Finish workout</button>
+      <label className="card grid gap-2 p-4 text-sm font-bold">
+        Notes
+        <textarea className="field min-h-20" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="How the workout felt" />
+      </label>
+
+      <button className="btn btn-blush w-full" type="button" onClick={() => void finish()}>
+        {payload.session.status === "completed" ? "Save workout" : "Finish workout"}
+      </button>
+      {payload.session.status === "in_progress" && me.viewer.kind === "client" ? (
+        <button className="btn btn-ghost w-full" type="button" onClick={() => setConfirmDiscard(true)}>
+          Discard Workout
+        </button>
+      ) : null}
+      {confirmDiscard && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+          <div className="card w-full max-w-md space-y-3 p-4">
+            <h2 className="display text-2xl">Discard this workout?</h2>
+            <p>Unsaved sets won&apos;t be recorded.</p>
+            <button className="btn btn-primary w-full" type="button" onClick={() => void discard()}>Discard workout</button>
+            <button className="btn btn-ghost w-full" type="button" onClick={() => setConfirmDiscard(false)}>Keep logging</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

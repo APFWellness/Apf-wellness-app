@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -38,6 +39,7 @@ export function ClientMacroPanel({
   const [days, setDays] = useState<DayTarget[]>([]);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
 
   useEffect(() => {
     void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
@@ -49,6 +51,10 @@ export function ClientMacroPanel({
 
   async function save() {
     setMessage("");
+    if (!macroDaysReady(days, goalMode)) {
+      setMessage("Balance each day to 100% before saving.");
+      return;
+    }
     try {
       await api("/api/day-targets", { method: "POST", body: JSON.stringify({ client_id: clientId, days }) });
       setMessage("Macros saved.");
@@ -60,6 +66,10 @@ export function ClientMacroPanel({
 
   async function requestChange(requestType: "permission" | "targets") {
     setMessage("");
+    if (requestType === "targets" && !macroDaysReady(days, goalMode)) {
+      setMessage("Balance each day to 100% before sending.");
+      return;
+    }
     try {
       await api("/api/macro-requests", {
         method: "POST",
@@ -90,16 +100,11 @@ export function ClientMacroPanel({
       </button>
       {open && (
         <div className="space-y-3">
+          <MacroGoalModeToggle mode={goalMode} onChange={setGoalMode} />
           {days.map((row) => (
             <div key={row.weekday} className="rounded-2xl bg-cream p-3">
               <p className="mb-2 font-bold">{WEEKDAYS[row.weekday - 1]}</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <input className="field" type="number" value={row.calorie_target} onChange={(e) => updateDay(row.weekday, { calorie_target: Number(e.target.value) })} aria-label="Calories" />
-                <input className="field" type="number" value={row.protein_target} onChange={(e) => updateDay(row.weekday, { protein_target: Number(e.target.value) })} aria-label="Protein" />
-                <input className="field" type="number" value={row.carb_target} onChange={(e) => updateDay(row.weekday, { carb_target: Number(e.target.value) })} aria-label="Carbs" />
-                <input className="field" type="number" value={row.fat_target} onChange={(e) => updateDay(row.weekday, { fat_target: Number(e.target.value) })} aria-label="Fat" />
-                <input className="field" type="number" value={row.fiber_target ?? 25} onChange={(e) => updateDay(row.weekday, { fiber_target: Number(e.target.value) })} aria-label="Fiber" />
-              </div>
+              <MacroGoalFields mode={goalMode} values={row} onChange={(patch) => updateDay(row.weekday, patch)} />
             </div>
           ))}
           {canEdit ? (

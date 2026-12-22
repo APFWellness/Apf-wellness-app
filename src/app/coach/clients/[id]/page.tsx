@@ -33,7 +33,7 @@ type ClientDetail = {
     body_fat_goal: string;
     water_target_oz: number;
   };
-  sessions: { id: string; workout_name: string; status: string; started_at: string; week_number: number }[];
+  sessions: { id: string; workout_id: string; workout_name: string; status: string; started_at: string; week_number: number }[];
 };
 
 export default function CoachClientPage() {
@@ -192,13 +192,17 @@ export default function CoachClientPage() {
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}
           {detail.sessions.map((session) => (
-            <div key={session.id} className="flex items-center justify-between p-4">
+            <Link
+              key={session.id}
+              className="flex items-center justify-between p-4"
+              href={`/client/workout?workoutId=${session.workout_id ?? ""}&sessionId=${session.id}&clientId=${params.id}`}
+            >
               <div>
                 <p className="font-bold">{session.workout_name}</p>
                 <p className="text-sm text-muted">Week {session.week_number} · {new Date(session.started_at).toLocaleString()}</p>
               </div>
               <span className="chip bg-cream">{session.status === "in_progress" ? "In progress" : session.status === "completed" ? "Completed" : session.status}</span>
-            </div>
+            </Link>
           ))}
         </div>
       )}

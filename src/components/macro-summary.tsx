@@ -65,9 +65,11 @@ export function useMacroView() {
 export function MacroSummaryRows({
   mode,
   values,
+  onSelectMacro,
 }: {
   mode: MacroViewMode;
   values: MacroSummaryValues;
+  onSelectMacro?: (macro: "protein" | "carbs" | "fats" | "fiber") => void;
 }) {
   const split = macroCalorieSplit(values.protein, values.carbs, values.fats);
   const rows = [
@@ -94,8 +96,9 @@ export function MacroSummaryRows({
             : row.split == null
               ? `${ofTarget}% of target`
               : `${ofTarget}% of target · ${row.split}% of calories`;
-        return (
-          <div key={row.key}>
+        const selectable = onSelectMacro && row.key !== "sodium";
+        const content = (
+          <>
             <div className="flex justify-between gap-2 text-sm font-bold">
               <span>{row.label}</span>
               <span>
@@ -108,7 +111,18 @@ export function MacroSummaryRows({
               <div className="h-full rounded-full bg-blush" style={{ width: `${pct}%` }} />
             </div>
             <p className="mt-1 text-xs text-muted">{detail}</p>
-          </div>
+          </>
+        );
+        if (!selectable) return <div key={row.key}>{content}</div>;
+        return (
+          <button
+            key={row.key}
+            className="block w-full text-left"
+            type="button"
+            onClick={() => onSelectMacro(row.key as "protein" | "carbs" | "fats" | "fiber")}
+          >
+            {content}
+          </button>
         );
       })}
     </div>

@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-controls";
 import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
+import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
+import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
+import type { SuggestMacro } from "@/lib/food-suggestions";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
 import { MEALS, normalizeMeal } from "@/lib/meals";
@@ -125,6 +128,7 @@ export function NutritionDiary({
   const [editing, setEditing] = useState<Log | null>(null);
   const [error, setError] = useState("");
   const [macroView, setMacroView] = useMacroView();
+  const [suggestMacro, setSuggestMacro] = useState<SuggestMacro | null>(null);
 
   async function load(nextDay = day) {
     const query = new URLSearchParams({ clientId });
@@ -191,6 +195,7 @@ export function NutritionDiary({
         <div className="mt-4">
           <MacroSummaryRows
             mode={macroView}
+            onSelectMacro={mode === "client" ? (macro) => setSuggestMacro(macro) : undefined}
             values={{
               protein: totals.protein,
               proteinGoal: target.protein_target,
@@ -205,7 +210,38 @@ export function NutritionDiary({
             }}
           />
         </div>
+        {mode === "client" && (
+          <div className="mt-4">
+            <WhatCanIEatButton
+              clientId={clientId}
+              remaining={{
+                calories: remaining,
+                protein: target.protein_target - totals.protein,
+                carbs: target.carb_target - totals.carbs,
+                fats: target.fat_target - totals.fats,
+                fiber: (target.fiber_target ?? 25) - totals.fiber,
+              }}
+              onLogged={() => void load(diary.day)}
+            />
+          </div>
+        )}
       </section>
+      {suggestMacro && (
+        <WhatCanIEatDialog
+          clientId={clientId}
+          remaining={{
+            calories: remaining,
+            protein: target.protein_target - totals.protein,
+            carbs: target.carb_target - totals.carbs,
+            fats: target.fat_target - totals.fats,
+            fiber: (target.fiber_target ?? 25) - totals.fiber,
+          }}
+          macro={suggestMacro}
+          onMacro={setSuggestMacro}
+          onClose={() => setSuggestMacro(null)}
+          onLogged={() => void load(diary.day)}
+        />
+      )}
 
       <MicrosSection client={diary.client} totals={totals} mode={mode} clientId={clientId} onSaved={() => void load(diary.day)} />
 
@@ -380,6 +416,8 @@ export function CoachNutritionTools({
   const [standingNote, setStandingNote] = useState(standing);
   const [fromDay, setFromDay] = useState(1);
   const [trainingDays, setTrainingDays] = useState(trainingWeekdays);
+  const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
+  const [goalMessage, setGoalMessage] = useState("");
 
   function applyPreset(trainingDays: number[]) {
     const monday = days.find((row) => row.weekday === 1);
@@ -458,6 +496,7 @@ export function CoachNutritionTools({
           Helper uses Monday as the training template, then sets rest days 200 kcal and 40g carbs lower.
           Program days: {trainingDays.map((weekday) => WEEKDAYS[weekday - 1].slice(0, 3)).join(", ")}.
         </p>
+        <MacroGoalModeToggle mode={goalMode} onChange={setGoalMode} />
         <div className="space-y-3">
           {days.map((row) => (
             <div key={row.weekday} className="rounded-2xl bg-cream p-3">
@@ -469,37 +508,27 @@ export function CoachNutritionTools({
                   <option>Custom</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <label className="text-xs font-bold text-muted">Calories
-                  <input className="field mt-1" type="number" value={row.calorie_target} onChange={(e) => updateDay(row.weekday, { calorie_target: Number(e.target.value) })} />
-                </label>
-                <label className="text-xs font-bold text-muted">Protein
-                  <input className="field mt-1" type="number" value={row.protein_target} onChange={(e) => updateDay(row.weekday, { protein_target: Number(e.target.value) })} />
-                </label>
-                <label className="text-xs font-bold text-muted">Carbs
-                  <input className="field mt-1" type="number" value={row.carb_target} onChange={(e) => updateDay(row.weekday, { carb_target: Number(e.target.value) })} />
-                </label>
-                <label className="text-xs font-bold text-muted">Fat
-                  <input className="field mt-1" type="number" value={row.fat_target} onChange={(e) => updateDay(row.weekday, { fat_target: Number(e.target.value) })} />
-                </label>
-                <label className="text-xs font-bold text-muted">Fiber
-                  <input className="field mt-1" type="number" value={row.fiber_target ?? 25} onChange={(e) => updateDay(row.weekday, { fiber_target: Number(e.target.value) })} />
-                </label>
-              </div>
+              <MacroGoalFields mode={goalMode} values={row} onChange={(patch) => updateDay(row.weekday, patch)} />
             </div>
           ))}
         </div>
         <button
           className="btn btn-primary"
-          onClick={() =>
+          onClick={() => {
+            setGoalMessage("");
+            if (!macroDaysReady(days, goalMode)) {
+              setGoalMessage("Balance each day to 100% before saving.");
+              return;
+            }
             void api("/api/day-targets", {
               method: "POST",
               body: JSON.stringify({ client_id: clientId, days }),
-            }).then(onSaved)
-          }
+            }).then(onSaved);
+          }}
         >
           Save weekly targets
         </button>
+        {goalMessage && <p className="text-sm text-[#9a5b12]">{goalMessage}</p>}
       </section>
       <section className="card space-y-3 p-4">
         <h2 className="display text-2xl">Nutrition notes</h2>
