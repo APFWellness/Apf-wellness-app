@@ -1,0 +1,923 @@
+{
+  "summary": {
+    "total_missing": 114,
+    "matched_with_youtube": 114,
+    "unmatched": 0,
+    "note": "All URLs normalized to https://www.youtube.com/watch?v=<id>; every ID returned HTTP 200 from YouTube oEmbed and yt-dlp reports public + embeddable. 2 of the 114 reuse existing APF custom demos (Dumbbell Bent Over Row, Dumbbell Romanian Deadlift); the other 112 are YouTube form demos, all 90 seconds or shorter."
+  },
+  "exercises": [
+    {
+      "name": "Dynamic Hip Flexor Stretch",
+      "video_url": "https://www.youtube.com/watch?v=okL8ZKgfIOE",
+      "title": "Dynamic Hip Flexor Stretch – How to Perform It Correctly | Trevor Kashey Nutrition",
+      "channel": "Trevor Kashey Nutrition",
+      "duration_sec": 27,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Thread the Needle Alternating Back Stretch",
+      "video_url": "https://www.youtube.com/watch?v=oAQ_qycUj5o",
+      "title": "How To Do THREAD THE NEEDLE | Exercise Demonstration Video and Guide",
+      "channel": "Live Lean TV Daily Exercises",
+      "duration_sec": 42,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Bent Knee Windshield Wiper",
+      "video_url": "https://www.youtube.com/watch?v=PR8PpHJotb8",
+      "title": "Bent Knee Windshield Wipers",
+      "channel": "PEAKS Lifestyle",
+      "duration_sec": 24,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Romanian Deadlift",
+      "video_url": "https://www.youtube.com/watch?v=xgusDooVfKU",
+      "title": "How to do a Romanian Deadlift (Barbell) | Proper Form & Technique | NASM",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 19,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Chin Up",
+      "video_url": "https://www.youtube.com/watch?v=mRy9m2Q9_1I",
+      "title": "Proper Chin-Up Form",
+      "channel": "KILO Strength Society Education",
+      "duration_sec": 59,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Hip Thrust",
+      "video_url": "https://www.youtube.com/watch?v=aweBS7K71l8",
+      "title": "How To Do A Barbell Hip Thrust",
+      "channel": "PureGym",
+      "duration_sec": 16,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Seated Leg Curl",
+      "video_url": "https://www.youtube.com/watch?v=Orxowest56U",
+      "title": "Seated Leg Curl",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cat to Cow",
+      "video_url": "https://www.youtube.com/watch?v=1Y0YjXS9sKI",
+      "title": "How to Do a Cat Cow Stretch: A Guide from Physical Therapists",
+      "channel": "Hinge Health",
+      "duration_sec": 62,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Supine Hip Flexion Hold",
+      "video_url": "https://www.youtube.com/watch?v=2s8634Kbhbk",
+      "title": "Supine Hip Flexion Hold",
+      "channel": "ProForm Physical Therapy",
+      "duration_sec": 25,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Single Leg Deadlift",
+      "video_url": "https://www.youtube.com/watch?v=lI8-igvsnVQ",
+      "title": "Dumbbell Single Leg RDL",
+      "channel": "The Active Life",
+      "duration_sec": 25,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Underhand Grip Lat Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=VprlTxpB1rk",
+      "title": "Underhand Pulldown",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Bulgarian Split Squat",
+      "video_url": "https://www.youtube.com/watch?v=hbw7hdyOpq0",
+      "title": "How to do a Bulgarian Split Squat  | Proper Form & Technique | NASM",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 21,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Incline Bench Press",
+      "video_url": "https://www.youtube.com/watch?v=sK4Rvug6ufo",
+      "title": "Incline Dumbbell Bench Press Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 26,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Glute Kickback",
+      "video_url": "https://www.youtube.com/watch?v=NLDBFtSNhqg",
+      "title": "Machine Glute Kickback",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 10,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Lying Leg Curl",
+      "video_url": "https://www.youtube.com/watch?v=jxctD6fL_FQ",
+      "title": "Lying Leg Curls - Leg Exercise - Bodybuilding.com",
+      "channel": "Bodybuilding.com",
+      "duration_sec": 51,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Bird Dog",
+      "video_url": "https://www.youtube.com/watch?v=ZdAHe9_HeEw",
+      "title": "How to do a Bird Dog | Proper Form & Technique | NASM",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 25,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Forward Leg Swing",
+      "video_url": "https://www.youtube.com/watch?v=LNFgSKy4wW4",
+      "title": "Forward Leg Swing - Exercise Tutorial",
+      "channel": "Charlie Hacker - Hack The Body Hack The Mind",
+      "duration_sec": 25,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Lateral Leg Swing",
+      "video_url": "https://www.youtube.com/watch?v=araINEeYaU8",
+      "title": "LATERAL LEG SWING",
+      "channel": "The Professional PT",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Straight Leg Deadlift",
+      "video_url": "https://www.youtube.com/watch?v=2fHE6zxftYw",
+      "title": "Straight Leg Deadlift Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 42,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Weighted Chin Up",
+      "video_url": "https://www.youtube.com/watch?v=0PyXa2bBkTg",
+      "title": "Weighted Chin-Up",
+      "channel": "Testosterone Nation",
+      "duration_sec": 27,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Overhead Press",
+      "video_url": "https://www.youtube.com/watch?v=cGnhixvC8uA",
+      "title": "How to do a Barbell Overhead Press",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Pull Through",
+      "video_url": "https://www.youtube.com/watch?v=pv8e6OSyETE",
+      "title": "Cable Pull Through",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 10,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Straight Arm Lat Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=G9uNaXGTJ4w",
+      "title": "Straight Arm Pulldown",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Sumo Squat",
+      "video_url": "https://www.youtube.com/watch?v=vBA3vyOxJv0",
+      "title": "Dumbbell Sumo Squat",
+      "channel": "OPEX Fitness",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Seated Chest Fly",
+      "video_url": "https://www.youtube.com/watch?v=eGjt4lk6g34",
+      "title": "How To Use The Chest Fly Machine",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Straight Leg Windshield Wiper",
+      "video_url": "https://www.youtube.com/watch?v=4vbCdNawwh0",
+      "title": "Straight Leg Wind Shield Wiper",
+      "channel": "Canadian Sport Institute Pacific",
+      "duration_sec": 10,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Back Squat",
+      "video_url": "https://www.youtube.com/watch?v=-bJIpOq-LWk",
+      "title": "How to do a Barbell Back Squat",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Seated Leg Extension",
+      "video_url": "https://www.youtube.com/watch?v=4ZDm5EbiFI8",
+      "title": "How To Do A Leg Extension",
+      "channel": "PureGym",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Side Lying Thoracic Rotation",
+      "video_url": "https://www.youtube.com/watch?v=EHZJns1bXPM",
+      "title": "Side Lying Thoracic Rotation",
+      "channel": "The Active Life",
+      "duration_sec": 26,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Landmine Split Squat",
+      "video_url": "https://www.youtube.com/watch?v=JrJOv5Exp94",
+      "title": "Landmine Split Squat",
+      "channel": "Central Athlete",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Bench Reverse Crunch",
+      "video_url": "https://www.youtube.com/watch?v=7hebF1ky3iY",
+      "title": "Reverse Crunch on Bench",
+      "channel": "Reload Physical Therapy and Fitness",
+      "duration_sec": 17,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Bodyweight Alternating Cossack Squat",
+      "video_url": "https://www.youtube.com/watch?v=JdAoCU8wURA",
+      "title": "Bodyweight Alternating Cossack Squat",
+      "channel": "Vitality Athletics - Tyler Trettin",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "90-90 Hip Switch",
+      "video_url": "https://www.youtube.com/watch?v=m51AZSXMvEA",
+      "title": "90 90 Hip Switch",
+      "channel": "The Active Life",
+      "duration_sec": 31,
+      "source": "YouTube search result; same video is APF custom demo \"PD 90/90 Hip Switch\""
+    },
+    {
+      "name": "Stationary Lunge Squat Max Md",
+      "video_url": "https://www.youtube.com/watch?v=QGzL0opg1UA",
+      "title": "Stationary Lunge Technique | How to Build Quad Strength at Home",
+      "channel": "Body By Finn Fitness",
+      "duration_sec": 23,
+      "source": "YouTube search (oEmbed 200 verified)",
+      "note": "Closest match: general stationary lunge demo; no public video of the stationary lunge specifically on the SquatMax-MD machine was found."
+    },
+    {
+      "name": "Mini Band Wall Slides",
+      "video_url": "https://www.youtube.com/watch?v=GKYhVab6NUw",
+      "title": "Wall Slide with Miniband",
+      "channel": "Beth Ansley",
+      "duration_sec": 43,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Reverse Dislocates",
+      "video_url": "https://www.youtube.com/watch?v=MfTySY4aO54",
+      "title": "Reverse Shoulder Dislocates",
+      "channel": "BBB Gyms - Body By Brando",
+      "duration_sec": 37,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band External Rotation",
+      "video_url": "https://www.youtube.com/watch?v=uneB1xzRpP0",
+      "title": "MINI BAND SHOULDER EXTERNAL ROTATION",
+      "channel": "VIBE Volleyball Lab",
+      "duration_sec": 16,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Bench Press",
+      "video_url": "https://www.youtube.com/watch?v=SCVCLChPQFY",
+      "title": "The Bench Press",
+      "channel": "CrossFit",
+      "duration_sec": 55,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Wide Grip Lat Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=7JnP8dFbS14",
+      "title": "How To Do A Wide Grip Lat Pulldown",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Seated Shoulder Press",
+      "video_url": "https://www.youtube.com/watch?v=WvLMauqrnK8",
+      "title": "Machine Shoulder Press",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 13,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Bent Over Row",
+      "video_url": "https://www.youtube.com/watch?v=f6OpZidgi0c",
+      "title": "Cable Bent Over Rows (V-Bar)",
+      "channel": "True Fitness Windsor",
+      "duration_sec": 13,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band External Rotation with Scoop",
+      "video_url": "https://www.youtube.com/watch?v=E5RgqJkElFQ",
+      "title": "Serratus Scoop with External Rotation | Resistance Band Shoulder Exercise",
+      "channel": "Dynamic Physical Therapy Chicago",
+      "duration_sec": 79,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Lat Machine Straight Arm Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=ey9Fv3FGrRg",
+      "title": "How To Do Straight Arm Lat Pulldowns",
+      "channel": "PureGym",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Suspension Low Row",
+      "video_url": "https://www.youtube.com/watch?v=nXfYNAwB_Lo",
+      "title": "How to Perform The TRX LOW ROW",
+      "channel": "CORE Strong Fitness",
+      "duration_sec": 54,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Lateral Raise",
+      "video_url": "https://www.youtube.com/watch?v=XPPfnSEATJA",
+      "title": "How to do a Dumbbell Lateral Raise",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 18,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Kettlebell Upright Row",
+      "video_url": "https://www.youtube.com/watch?v=ypOX1ve3ZCY",
+      "title": "Kettlebell Upright Row",
+      "channel": "OPEX Fitness",
+      "duration_sec": 13,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Goblet Squat",
+      "video_url": "https://www.youtube.com/watch?v=6mf0oa2GGUc",
+      "title": "Goblet Squat Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 39,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band Seated Abduction",
+      "video_url": "https://www.youtube.com/watch?v=DU9E7Oen4aM",
+      "title": "SEATED MINI BAND HIP ABDUCTION",
+      "channel": "Training by Tatum | Menopause Muscle & Motion",
+      "duration_sec": 31,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Split Squat",
+      "video_url": "https://www.youtube.com/watch?v=Wcmg-3iHwjQ",
+      "title": "Dumbbell Split Squat",
+      "channel": "OPEX Fitness",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Hip Thrust",
+      "video_url": "https://www.youtube.com/watch?v=004M9Rpvchk",
+      "title": "DB Hip Thrust",
+      "channel": "Denvyr | Tall Girl Nutritionist",
+      "duration_sec": 38,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Stability Ball Hamstring Curl with Glute Bridge",
+      "video_url": "https://www.youtube.com/watch?v=miZePtXVgzU",
+      "title": "Bridge Hamstring Curls with stability ball",
+      "channel": "Revival Performance Physical Therapy",
+      "duration_sec": 64,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Band Glute Kickback",
+      "video_url": "https://www.youtube.com/watch?v=pdP0uJXvc44",
+      "title": "Standing Banded Kickback",
+      "channel": "OPEX Fitness",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Stationary Lunge",
+      "video_url": "https://www.youtube.com/watch?v=4MqJkfg1rxU",
+      "title": "Dumbbell Stationary Lunge",
+      "channel": "Dale Dymkoski",
+      "duration_sec": 71,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Romanian Deadlift",
+      "video_url": "https://www.youtube.com/watch?v=CT8GplBCdEE",
+      "title": "Dumbbell Romanian Deadlift",
+      "channel": "APF Elite Wellness",
+      "duration_sec": 22,
+      "source": "existing APF custom demo (abbreviation match: \"DB Romanian Deadlift\", APF Elite Wellness channel)"
+    },
+    {
+      "name": "Dumbbell Bench Press",
+      "video_url": "https://www.youtube.com/watch?v=ZaDlbm8E8Tg",
+      "title": "Dumbbell Bench Press - OPEX Exercise Library",
+      "channel": "OPEX Fitness",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Seated Shoulder Press",
+      "video_url": "https://www.youtube.com/watch?v=HzIiNhHhhtA",
+      "title": "Seated Dumbbell Shoulder Press",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 13,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "SuperBand Seated Row",
+      "video_url": "https://www.youtube.com/watch?v=ShQITf5PB40",
+      "title": "SuperBand Seated Row – How to Perform It Correctly | Trevor Kashey Nutrition",
+      "channel": "Trevor Kashey Nutrition",
+      "duration_sec": 27,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Seated Tricep Kickbacks",
+      "video_url": "https://www.youtube.com/watch?v=S-ibGGTu-pY",
+      "title": "Dumbbell Seated Tricep Kickback | Dumbbell Exercises",
+      "channel": "Dumbbell Exercises",
+      "duration_sec": 37,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Band Straight Arm Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=j5K2-IxLbXE",
+      "title": "Standing Banded Straight Arm Pulldown",
+      "channel": "E3 Rehab Exercise Library",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Upright Row",
+      "video_url": "https://www.youtube.com/watch?v=Ub6QruNKfbY",
+      "title": "Dumbbell Upright Row",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Toe Touch Progression Toes Up",
+      "video_url": "https://www.youtube.com/watch?v=tL_h_f7dyDY",
+      "title": "Toe Touch Progression with toes up",
+      "channel": "Cleveland Performance Chiropractic",
+      "duration_sec": 29,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Pilates - Ipsilateral Dead Bug with Ball",
+      "video_url": "https://www.youtube.com/watch?v=3p5o_IZWSKY",
+      "title": "Pilates Ball Deadbug (Ipsilateral)",
+      "channel": "Melissa Cormier",
+      "duration_sec": 52,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Thread the Needle Glute Stretch",
+      "video_url": "https://www.youtube.com/watch?v=nr00_pt2RIA",
+      "title": "Thread the Needle (Glute Stretch) | Proper Technique & Exercise Demonstration",
+      "channel": "SOS Athletic Excellence",
+      "duration_sec": 8,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Weighted Cossack Squat",
+      "video_url": "https://www.youtube.com/watch?v=0V1JPUwPDxM",
+      "title": "Weighted Cossack Squat 2020",
+      "channel": "The Active Life",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Reverse Lunge",
+      "video_url": "https://www.youtube.com/watch?v=Q2k3kYbtOcI",
+      "title": "Dumbbell Reverse Lunge",
+      "channel": "OPEX Fitness",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Forward Lunge Single Arm Press",
+      "video_url": "https://www.youtube.com/watch?v=awmHIwG3WCY",
+      "title": "How To Do A SINGLE DUMBBELL FORWARD LUNGE WITH SHOULDER PRESS | Exercise Demonstration Video",
+      "channel": "Live Lean TV Daily Exercises",
+      "duration_sec": 51,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Push Up",
+      "video_url": "https://www.youtube.com/watch?v=WDIpL0pjun0",
+      "title": "How to do a Push-Up | Proper Form & Technique | NASM",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Pullover",
+      "video_url": "https://www.youtube.com/watch?v=jQjWlIwG4sI",
+      "title": "Dumbbell Pullover",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Straight Leg Deadlift",
+      "video_url": "https://www.youtube.com/watch?v=cYKYGwcg0U8",
+      "title": "Dumbbell Stiff Legged Deadlift",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 17,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "BOSU Dome Down Full Plank",
+      "video_url": "https://www.youtube.com/watch?v=eV9gubfPaCI",
+      "title": "Bosu Dome Down Full Plank",
+      "channel": "Greg Thornton Fitness",
+      "duration_sec": 8,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Reverse Lunge",
+      "video_url": "https://www.youtube.com/watch?v=xrPteyQLGAo",
+      "title": "How To Reverse Lunge",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Push Press",
+      "video_url": "https://www.youtube.com/watch?v=vuaYVK8xyqo",
+      "title": "How to do a Dumbbell Push Press",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 16,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Single Arm Row",
+      "video_url": "https://www.youtube.com/watch?v=ZRSGpBUVcNw",
+      "title": "How To Do Single Arm Dumbbell Rows",
+      "channel": "PureGym",
+      "duration_sec": 10,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Alternating Single Leg Skater Squat",
+      "video_url": "https://www.youtube.com/watch?v=L1dA_NDJTLs",
+      "title": "Skater Squat Alternating Legs",
+      "channel": "Testosterone Nation",
+      "duration_sec": 29,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Side Plank",
+      "video_url": "https://www.youtube.com/watch?v=iNbH7_edNI8",
+      "title": "Side Plank Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 30,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Incline Bench High Row",
+      "video_url": "https://www.youtube.com/watch?v=MFyJCUU-uxk",
+      "title": "Incline Dumbbell High Rows",
+      "channel": "Denver Mobile Personal Training",
+      "duration_sec": 82,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Kettlebell Single Arm Extended Range Floor Press",
+      "video_url": "https://www.youtube.com/watch?v=QjTIWBPutgk",
+      "title": "Extended Range Single Arm Kettlebell Floor Press",
+      "channel": "My PT Hub",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band Glute Kickback",
+      "video_url": "https://www.youtube.com/watch?v=XhKmvWqo7LM",
+      "title": "How to Do A Mini Band Glute Kickback - BBK",
+      "channel": "Body By Kristi",
+      "duration_sec": 72,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Foam Roller Hollow Hold",
+      "video_url": "https://www.youtube.com/watch?v=mVx_8_f5IVA",
+      "title": "Hollow Body Hold using a Foam Roller #FITNESSDCTV",
+      "channel": "FITNESSaTV",
+      "duration_sec": 44,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Seated Arnold Press",
+      "video_url": "https://www.youtube.com/watch?v=mXRhpXwW-gs",
+      "title": "Dumbbell Seated Arnold Press",
+      "channel": "XTC Fitness",
+      "duration_sec": 39,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Concentration Curl",
+      "video_url": "https://www.youtube.com/watch?v=dRFqSjKuEKQ",
+      "title": "How To Do A Dumbbell Concentration Curl",
+      "channel": "Danny Nichols Fitness",
+      "duration_sec": 40,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Barbell Deficit Split Squat",
+      "video_url": "https://www.youtube.com/watch?v=6RfTA8MgKgM",
+      "title": "Deficit Barbell Split Squat",
+      "channel": "E3 Rehab Exercise Library",
+      "duration_sec": 16,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Weighted Hip Airplane",
+      "video_url": "https://www.youtube.com/watch?v=en1o2Qzs2rc",
+      "title": "Weighted Hip Airplanes",
+      "channel": "Stronger Physical Therapy + Performance",
+      "duration_sec": 19,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Pause Leg Press",
+      "video_url": "https://www.youtube.com/watch?v=c0HcPmPuUPI",
+      "title": "Leg Press (w/pause)",
+      "channel": "Adam James Parr",
+      "duration_sec": 21,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Kettlebell Racked Walking Lunges",
+      "video_url": "https://www.youtube.com/watch?v=Xmfx1eZMKmY",
+      "title": "Dual Kettlebell Front Rack Walking Lunges",
+      "channel": "Functional Bodybuilding",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Lat Pulldown Machine Wide Grip",
+      "video_url": "https://www.youtube.com/watch?v=YCKPD4BSD2E",
+      "title": "Wide Grip Pulldown",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Bench Deadbug Pullover",
+      "video_url": "https://www.youtube.com/watch?v=6NZmzkzITrI",
+      "title": "Dumbbell Dead Bug with Pullover",
+      "channel": "Train With Cuz",
+      "duration_sec": 21,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Rowing",
+      "video_url": "https://www.youtube.com/watch?v=fxfhQMbATCw",
+      "title": "Rowing Technique Tips",
+      "channel": "CrossFit",
+      "duration_sec": 54,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Glute Bridge",
+      "video_url": "https://www.youtube.com/watch?v=L9KZfxT654Y",
+      "title": "Glute Bridge Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 26,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Seated Leg Press",
+      "video_url": "https://www.youtube.com/watch?v=qCR9bN3G1t4",
+      "title": "How To Do A Seated Leg Press",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Step Up",
+      "video_url": "https://www.youtube.com/watch?v=DxUNi119Qzs",
+      "title": "How To Do A Dumbbell Step Up",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Leg Press Machine Calf Raise",
+      "video_url": "https://www.youtube.com/watch?v=dhRz1Ns60Zg",
+      "title": "How To Do Calf Raises On The Leg Press",
+      "channel": "PureGym",
+      "duration_sec": 14,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band Lateral Squat Walk (Knees)",
+      "video_url": "https://www.youtube.com/watch?v=lTMHNW0Q7YU",
+      "title": "Lateral Squat Walk (w/Mini-Band)",
+      "channel": "Amy McClure",
+      "duration_sec": 11,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Pallof Press",
+      "video_url": "https://www.youtube.com/watch?v=xeFp4MXad98",
+      "title": "Cable Pallof Press | Proper Form Tutorial for Core Stability",
+      "channel": "FIT.nl",
+      "duration_sec": 26,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Arm Circle",
+      "video_url": "https://www.youtube.com/watch?v=UVMEnIaY8aU",
+      "title": "Arm Circles Exercise",
+      "channel": "Sworkit",
+      "duration_sec": 26,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Lateral Raise",
+      "video_url": "https://www.youtube.com/watch?v=Z5FA9aq3L6A",
+      "title": "How To Do Cable Lateral Raises",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Rope Tricep Extension",
+      "video_url": "https://www.youtube.com/watch?v=-xa-6cQaZKY",
+      "title": "Rope Pushdown",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 12,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "High Plank",
+      "video_url": "https://www.youtube.com/watch?v=CIJt5fafEr8",
+      "title": "High Plank",
+      "channel": "Performance Ranch",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Band Face Pulls",
+      "video_url": "https://www.youtube.com/watch?v=AlTGQrDOd98",
+      "title": "Banded Face Pulls Tutorial - Proper Form and Technique",
+      "channel": "Runna",
+      "duration_sec": 24,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Incline Bench Row",
+      "video_url": "https://www.youtube.com/watch?v=tZUYS7X50so",
+      "title": "Incline Dumbbell Row",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 17,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Standing Close Grip Row",
+      "video_url": "https://www.youtube.com/watch?v=2zZhL6zFk6I",
+      "title": "Close Grip Standing Cable Row",
+      "channel": "Avid Fitness",
+      "duration_sec": 33,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Standing Rear Delt Crossover",
+      "video_url": "https://www.youtube.com/watch?v=vdlWbSk3kyg",
+      "title": "Rear Delt Cable Crossover",
+      "channel": "The Female Collective",
+      "duration_sec": 25,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Rope Face Pull",
+      "video_url": "https://www.youtube.com/watch?v=5ZC4LagfDQ4",
+      "title": "Cable Rope Face Pull",
+      "channel": "OPEX Fitness",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Hammer Curl",
+      "video_url": "https://www.youtube.com/watch?v=CFBZ4jN1CMI",
+      "title": "How to do a Dumbbell Hammer Curl",
+      "channel": "National Academy of Sports Medicine (NASM)",
+      "duration_sec": 19,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Band External Shoulder Rotation",
+      "video_url": "https://www.youtube.com/watch?v=4fM554Org3o",
+      "title": "Shoulder External Rotation with Resistance Band",
+      "channel": "Onyx Physical Therapy and Wellness",
+      "duration_sec": 18,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Machine Incline Chest Press",
+      "video_url": "https://www.youtube.com/watch?v=7_scLkTCwTU",
+      "title": "How To Do A MACHINE INCLINE CHEST PRESS (Star Trac) | Exercise Demonstration Video and Guide",
+      "channel": "Live Lean TV Daily Exercises",
+      "duration_sec": 45,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Kneeling Single Arm Lat Pulldown",
+      "video_url": "https://www.youtube.com/watch?v=XbZgoSNJXm4",
+      "title": "1/2 kneeling single arm lat pulldown",
+      "channel": "The Fitness Life - Strength & Lifestyle Coaching",
+      "duration_sec": 31,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Single Arm Kneeling Press",
+      "video_url": "https://www.youtube.com/watch?v=EVHfH4i2_H0",
+      "title": "Half-Kneeling Single Arm Cable Press",
+      "channel": "Empower Health & Fitness",
+      "duration_sec": 47,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Single Arm Cable Row",
+      "video_url": "https://www.youtube.com/watch?v=1jN6qeXdvWA",
+      "title": "Single Arm Cable Row - Tutorial",
+      "channel": "Robur Exercise Library",
+      "duration_sec": 36,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Shrug",
+      "video_url": "https://www.youtube.com/watch?v=_t3lrPI6Ns4",
+      "title": "Dumbbell Shrug",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 10,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Decline Bench Chest Fly",
+      "video_url": "https://www.youtube.com/watch?v=7NlIkLqcgnw",
+      "title": "How To Do A Decline Dumbell Fly",
+      "channel": "PureGym",
+      "duration_sec": 15,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Cable Seated Row",
+      "video_url": "https://www.youtube.com/watch?v=UCXxvVItLoM",
+      "title": "Seated Cable Row",
+      "channel": "Renaissance Periodization",
+      "duration_sec": 17,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Mini Band Side Lying Hip Abduction",
+      "video_url": "https://www.youtube.com/watch?v=oss3i2nRgY4",
+      "title": "Banded Sidelying Hip Abduction",
+      "channel": "E3 Rehab Exercise Library",
+      "duration_sec": 18,
+      "source": "YouTube search (oEmbed 200 verified)"
+    },
+    {
+      "name": "Dumbbell Bent Over Row",
+      "video_url": "https://www.youtube.com/watch?v=ZXpZu_fmheU",
+      "title": "Bent Over Dumbbell Row",
+      "channel": "daniellagimodierept",
+      "duration_sec": 35,
+      "source": "existing APF custom demo (spacing match: \"Dumbbell Bentover Row\")"
+    }
+  ]
+}

@@ -24,7 +24,7 @@ export default function ProgramsPage() {
   const [days, setDays] = useState(4);
 
   async function load() {
-    setPrograms(await api<Program[]>("/api/programs"));
+    setPrograms(await api<Program[]>("/api/programs?kind=master"));
   }
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function ProgramsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="display text-4xl">Program builder</h1>
+      <h1 className="display text-4xl">Shared / Master Programs</h1>
       <form className="card grid gap-3 p-4 sm:grid-cols-[1fr_120px_auto]" onSubmit={(event) => void create(event)}>
         <input className="field" placeholder="New program name" value={name} onChange={(e) => setName(e.target.value)} required />
         <input className="field" type="number" min={1} max={7} value={days} onChange={(e) => setDays(Number(e.target.value))} />
@@ -51,7 +51,7 @@ export default function ProgramsPage() {
       <div className="grid gap-3">
         {programs.map((program) => (
           <Link key={program.id} href={`/coach/programs/${program.id}`} className="card block p-4">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">{program.program_kind === "client" ? "Client program" : "Master program"}</p>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">Master program</p>
             <h2 className="display text-2xl">{program.name}</h2>
             <p className="mt-1 text-sm text-muted">{program.description || "No program notes yet."}</p>
             <p className="mt-3 text-sm font-bold">

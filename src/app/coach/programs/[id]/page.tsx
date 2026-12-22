@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -209,7 +210,14 @@ export default function ProgramBuilderPage() {
           Assign
         </button>
       </div>
-      <p className="text-sm text-muted">Assigned: {data.assigned.map((client) => client.name).join(", ") || "None yet"}</p>
+      <p className="text-sm text-muted">
+        {data.program.program_kind === "client"
+          ? `Assigned: ${data.assigned.map((client) => client.name).join(", ") || "None yet"}`
+          : "Assigning this master program gives the client a personal copy. Edits to that copy stay on the client profile."}
+      </p>
+      {data.program.program_kind === "client" && data.assigned[0] && (
+        <Link className="btn btn-ghost" href={`/coach/clients/${data.assigned[0].id}`}>Back to {data.assigned[0].name}</Link>
+      )}
 
       <section className="card p-4">
         <h2 className="display text-2xl">Weekly schedule</h2>

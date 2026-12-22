@@ -436,7 +436,7 @@ async function route(
   if (a === "clients" && b && !c && method === "GET") return getClient(viewer, b);
   if (a === "clients" && b && !c && method === "PATCH") return updateClient(viewer, b, body);
 
-  if (a === "programs" && !b && method === "GET") return listPrograms(viewer);
+  if (a === "programs" && !b && method === "GET") return listPrograms(viewer, url);
   if (a === "programs" && !b && method === "POST") return createProgram(viewer, body);
   if (a === "programs" && b && !c && method === "GET") return getProgram(viewer, b);
   if (a === "programs" && b && !c && method === "PATCH") return updateProgram(viewer, b, body);
@@ -881,7 +881,14 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
   return getClient(viewer, clientId);
 }
 
-async function listPrograms(viewer: Viewer) {
+async function listPrograms(viewer: Viewer, url: URL) {
+  const kind = url.searchParams.get("kind")?.trim() || "master";
+  const params: unknown[] = [viewer.scope];
+  let where = "p.scope = $1";
+  if (kind !== "all") {
+    params.push(kind === "client" ? "client" : "master");
+    where += ` and p.program_kind = $${params.length}`;
+  }
   return json(
     await sql(
       `select p.*,
@@ -891,9 +898,9 @@ async function listPrograms(viewer: Viewer) {
               (select count(*) from clients c where c.program_id = p.id) as client_count
        from programs p
        left join program_phases ph on ph.id = p.current_phase_id
-       where p.scope = $1
+       where ${where}
        order by p.name`,
-      [viewer.scope],
+      params,
     ),
   );
 }
@@ -905,8 +912,8 @@ async function createProgram(viewer: Viewer, body: Record<string, unknown>) {
   const phaseId = randomUUID();
   const weeks = num(body.duration_weeks, 4);
   await sql(
-    `insert into programs (id, scope, name, description, days_per_week, duration_weeks, location, is_premade, price_monthly_cents, price_yearly_cents, current_phase_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    `insert into programs (id, scope, name, description, days_per_week, duration_weeks, location, is_premade, price_monthly_cents, price_yearly_cents, current_phase_id, program_kind)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'master')`,
     [
       id,
       viewer.scope,
@@ -1006,20 +1013,140 @@ async function deleteProgram(viewer: Viewer, programId: string) {
 }
 
 async function assignProgram(viewer: Viewer, programId: string, body: Record<string, unknown>) {
-  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
-    programId,
-    viewer.scope,
-  ]);
+  const program = await sqlOne<{ id: string; name: string; program_kind: string }>(
+    "select id, name, program_kind from programs where id = $1 and scope = $2",
+    [programId, viewer.scope],
+  );
   if (!program) return notFound("Program not found");
   const clientId = str(body.client_id);
   const client = await clientInScope(viewer, clientId);
   if (!client) return notFound("Client not found");
+  const assignedId =
+    program.program_kind === "client" && String(client.program_id ?? "") === program.id
+      ? program.id
+      : await cloneProgramForClient(viewer, program.id, String(client.name));
   await sql("update clients set program_id = $1, current_week = $2 where id = $3", [
-    programId,
+    assignedId,
     num(body.current_week, 1),
     clientId,
   ]);
   return getProgram(viewer, programId);
+}
+
+async function cloneProgramForClient(viewer: Viewer, sourceId: string, clientName: string) {
+  const source = await sqlOne<Record<string, unknown>>(
+    "select * from programs where id = $1 and scope = $2",
+    [sourceId, viewer.scope],
+  );
+  if (!source) throw new Error("Program not found");
+  const programId = randomUUID();
+  await sql(
+    `insert into programs (id, scope, name, description, days_per_week, duration_weeks, location, is_premade, price_monthly_cents, price_yearly_cents, optional_saturday, program_kind)
+     values ($1,$2,$3,$4,$5,$6,$7,false,$8,$9,$10,'client')`,
+    [
+      programId,
+      viewer.scope,
+      `${clientName}'s program`,
+      source.description ?? "",
+      source.days_per_week,
+      source.duration_weeks,
+      source.location ?? "studio",
+      source.price_monthly_cents ?? 0,
+      source.price_yearly_cents ?? 0,
+      source.optional_saturday ?? "",
+    ],
+  );
+  const phaseMap = new Map<string, string>();
+  const phases = await sql<Record<string, unknown>>(
+    "select * from program_phases where program_id = $1 order by sort_order, phase_number",
+    [sourceId],
+  );
+  for (const phase of phases) {
+    const next = randomUUID();
+    phaseMap.set(String(phase.id), next);
+    await sql(
+      `insert into program_phases (id, program_id, name, phase_number, duration_weeks, sort_order, note, starts_on, ends_on)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        next,
+        programId,
+        phase.name,
+        phase.phase_number,
+        phase.duration_weeks,
+        phase.sort_order,
+        phase.note ?? "",
+        phase.starts_on ?? null,
+        phase.ends_on ?? null,
+      ],
+    );
+  }
+  const currentPhase = source.current_phase_id ? phaseMap.get(String(source.current_phase_id)) ?? null : null;
+  await sql("update programs set current_phase_id = $1 where id = $2", [currentPhase, programId]);
+  const workoutMap = new Map<string, string>();
+  const workouts = await sql<Record<string, unknown>>(
+    "select * from workouts where program_id = $1 order by week_number, day_number",
+    [sourceId],
+  );
+  for (const workout of workouts) {
+    const next = randomUUID();
+    workoutMap.set(String(workout.id), next);
+    await sql(
+      `insert into workouts (id, program_id, phase_id, week_number, day_number, weekday, name, focus, est_duration_min, instruction)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        next,
+        programId,
+        workout.phase_id ? phaseMap.get(String(workout.phase_id)) ?? null : null,
+        workout.week_number,
+        workout.day_number,
+        workout.weekday,
+        workout.name,
+        workout.focus ?? "",
+        workout.est_duration_min ?? null,
+        workout.instruction ?? "",
+      ],
+    );
+  }
+  const workoutIds = [...workoutMap.keys()];
+  if (workoutIds.length) {
+    const moves = await sql<Record<string, unknown>>(
+      "select * from workout_exercises where workout_id = any($1::uuid[])",
+      [workoutIds],
+    );
+    for (const move of moves) {
+      await sql(
+        `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [
+          randomUUID(),
+          workoutMap.get(String(move.workout_id)),
+          move.exercise_id,
+          move.sort_order,
+          move.is_finisher,
+          move.sets,
+          move.reps,
+          move.target_load ?? "",
+          move.target_rpe ?? "",
+          move.rest_seconds,
+          move.notes ?? "",
+          move.group_tag ?? null,
+          move.sets_label ?? "",
+          move.rest_label ?? "",
+        ],
+      );
+    }
+  }
+  const calendar = await sql<Record<string, unknown>>(
+    "select weekday, label, workout_name from program_calendar where program_id = $1",
+    [sourceId],
+  );
+  for (const row of calendar) {
+    await sql(
+      "insert into program_calendar (id, program_id, weekday, label, workout_name) values ($1,$2,$3,$4,$5)",
+      [randomUUID(), programId, row.weekday, row.label, row.workout_name ?? null],
+    );
+  }
+  return programId;
 }
 
 async function createWorkout(viewer: Viewer, programId: string, body: Record<string, unknown>) {
@@ -2469,7 +2596,7 @@ async function getPhotos(viewer: Viewer, url: URL) {
   const clientId = await resolveClientId(viewer, url);
   if (!clientId) return badRequest("Choose a client");
   const rows = await sql<Record<string, unknown>>(
-    "select id, client_id, logged_on, caption, media_id from progress_photos where client_id = $1 order by logged_on desc",
+    "select id, client_id, logged_on, caption, media_id, angle from progress_photos where client_id = $1 order by logged_on desc",
     [clientId],
   );
   return json(rows.map((row) => ({ ...row, logged_on: dateOnly(row.logged_on) })));
@@ -2490,14 +2617,16 @@ async function addPhoto(viewer: Viewer, body: Record<string, unknown>) {
       return notFound("Photo not found");
     }
   }
+  const angle = str(body.angle).trim().toLowerCase();
   await sql(
-    "insert into progress_photos (id, client_id, logged_on, caption, media_id) values ($1,$2,$3,$4,$5)",
+    "insert into progress_photos (id, client_id, logged_on, caption, media_id, angle) values ($1,$2,$3,$4,$5,$6)",
     [
       randomUUID(),
       clientId,
       str(body.logged_on) || studioToday(),
       str(body.caption),
       mediaId,
+      angle === "front" || angle === "side" || angle === "back" ? angle : "",
     ],
   );
   return json({ ok: true });

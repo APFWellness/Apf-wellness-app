@@ -4,16 +4,18 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { CustomMeasurements } from "@/components/custom-measurements";
+import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 
-type Photo = { id: string; logged_on: string; caption: string; media_id: string | null };
+type Photo = ProgressPhoto;
 
 export default function ProgressPage() {
   const { me } = useSession();
   const clientId = me?.prefs.active_client_id;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [caption, setCaption] = useState("");
+  const [angle, setAngle] = useState("");
   const [file, setFile] = useState<File | null>(null);
 
   async function load() {
@@ -36,9 +38,10 @@ export default function ProgressPage() {
     }
     await api("/api/photos", {
       method: "POST",
-      body: JSON.stringify({ client_id: clientId, caption, media_id: mediaId }),
+      body: JSON.stringify({ client_id: clientId, caption, media_id: mediaId, angle }),
     });
     setCaption("");
+    setAngle("");
     setFile(null);
     await load();
   }
@@ -50,9 +53,16 @@ export default function ProgressPage() {
       <h1 className="display text-4xl">Progress</h1>
       <BodyStatsPanel clientId={clientId} />
       {me?.viewer.kind === "client" && <CustomMeasurements />}
+      <PhotoCompare photos={photos} />
       <form className="card grid gap-2 p-4" onSubmit={(event) => void savePhoto(event)}>
         <h2 className="display text-2xl">Progress photo</h2>
         <input className="field" placeholder="Caption" value={caption} onChange={(e) => setCaption(e.target.value)} />
+        <select className="field" value={angle} onChange={(e) => setAngle(e.target.value)}>
+          <option value="">Angle</option>
+          <option value="front">Front</option>
+          <option value="side">Side</option>
+          <option value="back">Back</option>
+        </select>
         <input className="field" type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <button className="btn btn-blush" type="submit">Add photo entry</button>
       </form>

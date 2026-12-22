@@ -26,7 +26,7 @@ export default function StorePage() {
   const [done, setDone] = useState("");
 
   useEffect(() => {
-    void api<Program[]>("/api/programs").then((rows) => setPrograms(rows.filter((row) => row.is_premade)));
+    void api<Program[]>("/api/programs?kind=master").then((rows) => setPrograms(rows.filter((row) => row.is_premade)));
   }, []);
 
   useEffect(() => {

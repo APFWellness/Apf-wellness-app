@@ -441,13 +441,14 @@ async function cloneProductionToPreview(): Promise<void> {
   );
   for (const row of photos) {
     await sql(
-      `insert into progress_photos (id, client_id, logged_on, caption, media_id) values ($1,$2,$3,$4,$5)`,
+      `insert into progress_photos (id, client_id, logged_on, caption, media_id, angle) values ($1,$2,$3,$4,$5,$6)`,
       [
         randomUUID(),
         clientMap.get(String(row.client_id)),
         row.logged_on,
         row.caption,
         row.media_id ? mediaMap.get(String(row.media_id)) ?? null : null,
+        row.angle ?? "",
       ],
     );
   }
