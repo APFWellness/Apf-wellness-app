@@ -46,7 +46,7 @@ async function handle(request: Request, context: Ctx, method: string) {
   const { path } = await context.params;
   const url = new URL(request.url);
   try {
-    if (path[0] === "auth") return await handleAuth(method, path, request, identity.scope);
+    if (path[0] === "auth") return await handleAuth(method, path, request, identity);
     const trainer = await trainerFromRequest(request, identity.scope);
     const client = trainer ? null : await clientFromRequest(request, identity.scope);
     if (!trainer && !client && path[0] === "me" && method === "GET") return json({ signed_out: true });
@@ -84,7 +84,8 @@ function authResponse(body: Record<string, unknown>, cookies: string[], status =
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-async function handleAuth(method: string, path: string[], request: Request, scope: string) {
+async function handleAuth(method: string, path: string[], request: Request, identity: Viewer) {
+  const scope = identity.scope;
   const action = path[1];
   if (action === "logout" && method === "POST") {
     await deleteSession(request);
@@ -102,12 +103,18 @@ async function handleAuth(method: string, path: string[], request: Request, scop
     );
     if (!account) return json({ error: "No client account uses that email" }, 404);
     if (action === "lookup" && method === "POST") {
+      if (!account.password_hash) {
+        const denied = requireOwnSetupEmail(identity, account.email);
+        if (denied) return denied;
+      }
       return json({ name: account.name, role: "Client", needs_setup: !account.password_hash });
     }
     const password = str(body.password);
     if (password.length < 8) return badRequest("Use at least 8 characters");
     if (action === "setup" && method === "POST") {
       if (account.password_hash) return badRequest("This account already has a password");
+      const denied = requireOwnSetupEmail(identity, account.email);
+      if (denied) return denied;
       await sql("update client_accounts set password_hash = $1 where id = $2 and password_hash is null", [
         hashPassword(password),
         account.id,
@@ -132,12 +139,18 @@ async function handleAuth(method: string, path: string[], request: Request, scop
   );
   if (!trainer) return json({ error: "No trainer account uses that email" }, 404);
   if (action === "lookup" && method === "POST") {
+    if (!trainer.password_hash) {
+      const denied = requireOwnSetupEmail(identity, trainer.email);
+      if (denied) return denied;
+    }
     return json({ name: trainer.name, role: trainer.role, needs_setup: !trainer.password_hash });
   }
   const password = str(body.password);
   if (password.length < 8) return badRequest("Use at least 8 characters");
   if (action === "setup" && method === "POST") {
     if (trainer.password_hash) return badRequest("This account already has a password");
+    const denied = requireOwnSetupEmail(identity, trainer.email);
+    if (denied) return denied;
     await sql("update trainer_accounts set password_hash = $1 where id = $2 and password_hash is null", [
       hashPassword(password),
       trainer.id,
@@ -154,6 +167,15 @@ async function handleAuth(method: string, path: string[], request: Request, scop
     sessionCookie(token, 60 * 60 * 24 * 14),
     clearSessionCookie(CLIENT_COOKIE),
   ]);
+}
+
+function requireOwnSetupEmail(identity: Viewer, accountEmail: string): Response | null {
+  const signedIn = identity.email.trim().toLowerCase();
+  const account = accountEmail.trim().toLowerCase();
+  if (!signedIn || !account || signedIn !== account) {
+    return json({ error: "Use the email address you signed in with to create this password" }, 403);
+  }
+  return null;
 }
 
 function clientAllowed(method: string, path: string[]): boolean {
