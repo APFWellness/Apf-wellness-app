@@ -61,6 +61,13 @@ type Progression = {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+function swap<T>(items: T[], from: number, to: number) {
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 export default function ProgramBuilderPage() {
   const params = useParams<{ id: string }>();
   const [data, setData] = useState<ProgramPayload | null>(null);
@@ -74,6 +81,12 @@ export default function ProgramBuilderPage() {
   const [workoutName, setWorkoutName] = useState("");
   const [phaseName, setPhaseName] = useState("");
   const [phaseWeeks, setPhaseWeeks] = useState(4);
+  const [loadPrograms, setLoadPrograms] = useState<{ id: string; name: string; program_kind?: string }[]>([]);
+  const [loadProgramId, setLoadProgramId] = useState("");
+  const [loadPhaseId, setLoadPhaseId] = useState("");
+  const [loadPhases, setLoadPhases] = useState<{ id: string; name: string }[]>([]);
+  const [draftWorkouts, setDraftWorkouts] = useState<{ source_workout_id: string; name: string; weekday: number }[]>([]);
+  const [phaseDays, setPhaseDays] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [progression, setProgression] = useState<Progression | null>(null);
   const opened = useRef(false);
@@ -92,6 +105,7 @@ export default function ProgramBuilderPage() {
     const roster = await api<{ id: string; name: string }[]>("/api/clients");
     setClients(roster);
     setClientId((value) => value || roster[0]?.id || "");
+    setLoadPrograms(await api<{ id: string; name: string; program_kind?: string }[]>("/api/programs?kind=all"));
   }
 
   useEffect(() => {
@@ -170,22 +184,123 @@ export default function ProgramBuilderPage() {
           {phase?.note ? ` · ${phase.note}` : ""}
         </p>
         <form
-          className="grid gap-2 sm:grid-cols-[1fr_120px_auto]"
+          className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
+            const payload = draftWorkouts.length
+              ? {
+                  name: phaseName || undefined,
+                  duration_weeks: phaseWeeks,
+                  workouts: draftWorkouts.map((workout) => ({
+                    source_workout_id: workout.source_workout_id,
+                    name: workout.name,
+                    weekday: workout.weekday,
+                  })),
+                }
+              : { name: phaseName || undefined, duration_weeks: phaseWeeks };
             void api(`/api/programs/${params.id}/phases`, {
               method: "POST",
-              body: JSON.stringify({ name: phaseName || undefined, duration_weeks: phaseWeeks }),
+              body: JSON.stringify(payload),
             }).then(() => {
               setPhaseName("");
               setPhaseId("");
+              setDraftWorkouts([]);
+              setLoadProgramId("");
               return load();
             });
           }}
         >
-          <input className="field" placeholder="New phase name" value={phaseName} onChange={(e) => setPhaseName(e.target.value)} />
-          <input className="field" type="number" min={1} max={12} value={phaseWeeks} onChange={(e) => setPhaseWeeks(Number(e.target.value))} aria-label="Phase duration in weeks" />
-          <button className="btn btn-blush" type="submit">+ Add Phase</button>
+          <div className="grid gap-2 sm:grid-cols-[1fr_120px_auto]">
+            <input className="field" placeholder="New phase name" value={phaseName} onChange={(e) => setPhaseName(e.target.value)} />
+            <input className="field" type="number" min={1} max={12} value={phaseWeeks} onChange={(e) => setPhaseWeeks(Number(e.target.value))} aria-label="Phase duration in weeks" />
+            <button className="btn btn-blush" type="submit">+ Add Phase</button>
+          </div>
+          <label className="grid gap-1 text-sm font-bold">
+            Load from Program
+            <select
+              className="field"
+              value={loadProgramId}
+              onChange={(event) => {
+                const id = event.target.value;
+                setLoadProgramId(id);
+                setLoadPhaseId("");
+                setDraftWorkouts([]);
+                if (!id) {
+                  setLoadPhases([]);
+                  return;
+                }
+                void api<{ phases: { id: string; name: string }[]; workouts: { id: string; name: string; weekday: number; phase_id: string | null; week_number: number }[] }>(`/api/programs/${id}`).then((payload) => {
+                  setLoadPhases(payload.phases);
+                  const phase = payload.phases.at(-1);
+                  setLoadPhaseId(phase?.id ?? "");
+                  const weeks = payload.workouts.filter((workout) => !phase || workout.phase_id === phase.id);
+                  const latestWeek = Math.max(0, ...weeks.map((workout) => workout.week_number));
+                  setDraftWorkouts(
+                    weeks
+                      .filter((workout) => workout.week_number === latestWeek)
+                      .map((workout) => ({ source_workout_id: workout.id, name: workout.name, weekday: workout.weekday })),
+                  );
+                });
+              }}
+            >
+              <option value="">Copy the previous phase</option>
+              {loadPrograms.map((program) => (
+                <option key={program.id} value={program.id}>
+                  {program.name}{program.program_kind === "client" ? " · client" : " · master"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {loadPhases.length > 1 && (
+            <select
+              className="field"
+              value={loadPhaseId}
+              onChange={(event) => {
+                const phaseId = event.target.value;
+                setLoadPhaseId(phaseId);
+                void api<{ workouts: { id: string; name: string; weekday: number; phase_id: string | null; week_number: number }[] }>(`/api/programs/${loadProgramId}`).then((payload) => {
+                  const weeks = payload.workouts.filter((workout) => workout.phase_id === phaseId);
+                  const latestWeek = Math.max(0, ...weeks.map((workout) => workout.week_number));
+                  setDraftWorkouts(
+                    weeks
+                      .filter((workout) => workout.week_number === latestWeek)
+                      .map((workout) => ({ source_workout_id: workout.id, name: workout.name, weekday: workout.weekday })),
+                  );
+                });
+              }}
+            >
+              {loadPhases.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          )}
+          {draftWorkouts.map((workout, index) => (
+            <div key={`${workout.source_workout_id}-${index}`} className="rounded-2xl bg-cream p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold">{workout.name}</p>
+                <div className="flex gap-2">
+                  <button className="btn btn-ghost" type="button" disabled={index === 0} onClick={() => setDraftWorkouts((current) => swap(current, index, index - 1))}>Up</button>
+                  <button className="btn btn-ghost" type="button" disabled={index === draftWorkouts.length - 1} onClick={() => setDraftWorkouts((current) => swap(current, index, index + 1))}>Down</button>
+                  <button className="btn btn-ghost" type="button" onClick={() => setDraftWorkouts((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {WEEKDAYS.map((label, dayIndex) => {
+                  const weekday = dayIndex + 1;
+                  return (
+                    <button
+                      key={label}
+                      className={`btn ${workout.weekday === weekday ? "btn-primary" : "btn-ghost"}`}
+                      type="button"
+                      onClick={() => setDraftWorkouts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, weekday } : item))}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </form>
       </section>
 
@@ -236,6 +351,51 @@ export default function ProgramBuilderPage() {
             );
           })}
         </div>
+        {phase && (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm font-bold">Phase days</p>
+            {weekWorkouts.map((workout) => (
+              <div key={workout.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-40 text-sm font-bold">{workout.name}</span>
+                {WEEKDAYS.map((label, dayIndex) => {
+                  const weekday = dayIndex + 1;
+                  const selectedDay = phaseDays[workout.day_number] ?? workout.weekday;
+                  return (
+                    <button
+                      key={label}
+                      className={`btn ${selectedDay === weekday ? "btn-primary" : "btn-ghost"}`}
+                      type="button"
+                      onClick={() => setPhaseDays((current) => ({ ...current, [workout.day_number]: weekday }))}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() =>
+                void api(`/api/programs/${params.id}/phase-days`, {
+                  method: "POST",
+                  body: JSON.stringify({
+                    phase_id: phase.id,
+                    assignments: weekWorkouts.map((workout) => ({
+                      day_number: workout.day_number,
+                      weekday: phaseDays[workout.day_number] ?? workout.weekday,
+                    })),
+                  }),
+                }).then(() => {
+                  setPhaseDays({});
+                  return load();
+                })
+              }
+            >
+              Save phase days
+            </button>
+          </div>
+        )}
       </section>
 
       <div className="flex gap-2 overflow-x-auto">

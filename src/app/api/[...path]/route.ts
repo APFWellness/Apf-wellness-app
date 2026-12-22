@@ -387,6 +387,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "me" && method === "GET") return true;
   if (a === "prefs" && method === "POST") return true;
   if (a === "today" && method === "GET") return true;
+  if (a === "schedule" && (method === "GET" || method === "POST")) return true;
   if (a === "habits" && (method === "POST")) return true;
   if (a === "sessions") return true;
   if (a === "nutrition") return true;
@@ -444,6 +445,9 @@ async function route(
   if (a === "programs" && b && c === "assign" && method === "POST") return assignProgram(viewer, b, body);
   if (a === "programs" && b && c === "workouts" && method === "POST") return createWorkout(viewer, b, body);
   if (a === "programs" && b && c === "phases" && method === "POST") return addPhase(viewer, b, body);
+  if (a === "programs" && b && c === "phase-days" && method === "POST") return updatePhaseDays(viewer, b, body);
+  if (a === "schedule" && !b && method === "GET") return getSchedule(viewer, url);
+  if (a === "schedule" && b === "move" && method === "POST") return moveScheduledWorkout(viewer, body);
 
   if (a === "workouts" && b && !c && method === "PATCH") return updateWorkout(viewer, b, body);
   if (a === "workouts" && b && !c && method === "DELETE") return deleteWorkout(viewer, b);
@@ -845,7 +849,17 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
        status = coalesce(nullif($12, ''), status),
        water_target_oz = coalesce($15, water_target_oz),
        nutrition_notes = coalesce($16, nutrition_notes),
-       can_edit_own_macros = coalesce($17, can_edit_own_macros)
+       can_edit_own_macros = coalesce($17, can_edit_own_macros),
+       macro_variance_mode = coalesce($18, macro_variance_mode),
+       macro_variance_value = coalesce($19, macro_variance_value),
+       sodium_limit_mg = coalesce($20, sodium_limit_mg),
+       sugar_limit_g = case when $28 then $21 else sugar_limit_g end,
+       saturated_fat_limit_g = case when $29 then $22 else saturated_fat_limit_g end,
+       cholesterol_limit_mg = case when $30 then $23 else cholesterol_limit_mg end,
+       potassium_goal_mg = case when $31 then $24 else potassium_goal_mg end,
+       calcium_goal_mg = case when $32 then $25 else calcium_goal_mg end,
+       iron_goal_mg = case when $33 then $26 else iron_goal_mg end,
+       vitamin_d_goal_mcg = case when $34 then $27 else vitamin_d_goal_mcg end
      where id = $13 and scope = $14`,
     [
       str(body.name),
@@ -865,6 +879,23 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
       body.water_target_oz === undefined ? null : num(body.water_target_oz),
       typeof body.nutrition_notes === "string" ? body.nutrition_notes : null,
       typeof body.can_edit_own_macros === "boolean" ? body.can_edit_own_macros : null,
+      body.macro_variance_mode === "grams" || body.macro_variance_mode === "percent" ? body.macro_variance_mode : null,
+      body.macro_variance_value === undefined ? null : Math.max(0, num(body.macro_variance_value, 5)),
+      body.sodium_limit_mg === undefined ? null : num(body.sodium_limit_mg, 2300),
+      optionalWatch(body.sugar_limit_g),
+      optionalWatch(body.saturated_fat_limit_g),
+      optionalWatch(body.cholesterol_limit_mg),
+      optionalWatch(body.potassium_goal_mg),
+      optionalWatch(body.calcium_goal_mg),
+      optionalWatch(body.iron_goal_mg),
+      optionalWatch(body.vitamin_d_goal_mcg),
+      body.sugar_limit_g !== undefined,
+      body.saturated_fat_limit_g !== undefined,
+      body.cholesterol_limit_mg !== undefined,
+      body.potassium_goal_mg !== undefined,
+      body.calcium_goal_mg !== undefined,
+      body.iron_goal_mg !== undefined,
+      body.vitamin_d_goal_mcg !== undefined,
     ],
   );
   if (typeof body.email === "string") {
@@ -1306,12 +1337,140 @@ async function deleteWorkoutExercise(viewer: Viewer, id: string) {
   return json({ ok: true });
 }
 
-async function addPhase(viewer: Viewer, programId: string, body: Record<string, unknown>) {
-  const program = await sqlOne<{ id: string; current_phase_id: string | null; duration_weeks: number }>(
-    "select id, current_phase_id, duration_weeks from programs where id = $1 and scope = $2",
+function programWeekForDate(currentWeek: number, date: string, today: string) {
+  const startToday = Date.parse(`${startOfWeek(today)}T12:00:00Z`);
+  const startDate = Date.parse(`${startOfWeek(date)}T12:00:00Z`);
+  const offset = Math.round((startDate - startToday) / 86400000 / 7);
+  return currentWeek + offset;
+}
+
+async function scheduledWorkoutsForDate(clientId: string, date: string) {
+  const client = await sqlOne<{ program_id: string | null; current_week: number }>(
+    "select program_id, current_week from clients where id = $1",
+    [clientId],
+  );
+  if (!client?.program_id) return [];
+  const today = studioToday();
+  const weekNumber = programWeekForDate(Number(client.current_week), date, today);
+  const weekday = studioWeekday(date);
+  const template = await sql<Record<string, unknown>>(
+    `select w.*, ph.name as phase_name
+     from workouts w
+     left join program_phases ph on ph.id = w.phase_id
+     where w.program_id = $1 and w.week_number = $2 and w.weekday = $3
+     order by w.day_number`,
+    [client.program_id, weekNumber, weekday],
+  );
+  const moves = await sql<{ workout_id: string; original_on: string; scheduled_on: string }>(
+    `select workout_id, original_on, scheduled_on
+     from client_workout_moves
+     where client_id = $1 and (original_on = $2::date or scheduled_on = $2::date)`,
+    [clientId, date],
+  );
+  const movedAway = new Set(
+    moves.filter((move) => dateOnly(move.original_on) === date && dateOnly(move.scheduled_on) !== date).map((move) => move.workout_id),
+  );
+  const arriving = moves.filter((move) => dateOnly(move.scheduled_on) === date);
+  const result = template.filter((workout) => !movedAway.has(String(workout.id)));
+  for (const move of arriving) {
+    if (result.some((workout) => String(workout.id) === move.workout_id)) continue;
+    const workout = await sqlOne<Record<string, unknown>>(
+      `select w.*, ph.name as phase_name
+       from workouts w
+       left join program_phases ph on ph.id = w.phase_id
+       where w.id = $1 and w.program_id = $2`,
+      [move.workout_id, client.program_id],
+    );
+    if (workout) result.push({ ...workout, moved_from: dateOnly(move.original_on) });
+  }
+  return result;
+}
+
+async function getSchedule(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const start = url.searchParams.get("start") || startOfWeek(studioToday());
+  const days = [];
+  for (let index = 0; index < 7; index++) {
+    const date = addDays(start, index);
+    days.push({
+      date,
+      weekday: studioWeekday(date),
+      workouts: await scheduledWorkoutsForDate(clientId, date),
+    });
+  }
+  return json({ start, days });
+}
+
+async function moveScheduledWorkout(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = viewer.kind === "client" ? viewer.clientId ?? "" : str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const workoutId = str(body.workout_id);
+  const fromDate = str(body.from_date);
+  const toDate = str(body.to_date);
+  if (!workoutId || !/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+    return badRequest("Choose a workout and a date");
+  }
+  const scheduled = await scheduledWorkoutsForDate(clientId, fromDate);
+  if (!scheduled.some((workout) => String(workout.id) === workoutId)) {
+    return badRequest("That workout is not scheduled on the selected day");
+  }
+  if (fromDate === toDate) return json({ ok: true });
+  const existing = await sqlOne<{ id: string; original_on: string }>(
+    `select id, original_on from client_workout_moves
+     where client_id = $1 and workout_id = $2 and scheduled_on = $3::date`,
+    [clientId, workoutId, fromDate],
+  );
+  const originalOn = existing ? dateOnly(existing.original_on) : fromDate;
+  if (originalOn === toDate) {
+    await sql("delete from client_workout_moves where client_id = $1 and workout_id = $2 and original_on = $3::date", [
+      clientId,
+      workoutId,
+      originalOn,
+    ]);
+  } else {
+    await sql(
+      `insert into client_workout_moves (id, client_id, workout_id, original_on, scheduled_on)
+       values ($1,$2,$3,$4::date,$5::date)
+       on conflict (client_id, workout_id, original_on)
+       do update set scheduled_on = excluded.scheduled_on`,
+      [randomUUID(), clientId, workoutId, originalOn, toDate],
+    );
+  }
+  return json({ ok: true });
+}
+
+async function updatePhaseDays(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  if (viewer.kind === "client") return json({ error: "Coach access required" }, 403);
+  const program = await sqlOne<{ id: string; program_kind: string }>(
+    "select id, program_kind from programs where id = $1 and scope = $2",
     [programId, viewer.scope],
   );
   if (!program) return notFound("Program not found");
+  const phaseId = str(body.phase_id);
+  const assignments = Array.isArray(body.assignments) ? body.assignments : [];
+  for (const raw of assignments) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const dayNumber = num(row.day_number);
+    const weekday = num(row.weekday);
+    if (dayNumber < 1 || weekday < 1 || weekday > 7) continue;
+    await sql(
+      "update workouts set weekday = $1 where program_id = $2 and phase_id = $3 and day_number = $4",
+      [weekday, programId, phaseId, dayNumber],
+    );
+  }
+  return getProgram(viewer, programId);
+}
+
+async function addPhase(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  const program = await sqlOne<{ id: string; current_phase_id: string | null; duration_weeks: number; program_kind: string }>(
+    "select id, current_phase_id, duration_weeks, program_kind from programs where id = $1 and scope = $2",
+    [programId, viewer.scope],
+  );
+  if (!program) return notFound("Program not found");
+  if (Array.isArray(body.workouts)) return addLoadedPhase(viewer, programId, body);
   const latest = await sqlOne<{ phase_number: number; sort_order: number; duration_weeks: number; id: string }>(
     `select id, phase_number, sort_order, duration_weeks
      from program_phases where program_id = $1
@@ -1397,6 +1556,95 @@ async function addPhase(viewer: Viewer, programId: string, body: Record<string, 
     programId,
   ]);
   if (sourceWorkouts.length) {
+    await sql("update clients set current_week = $1 where program_id = $2", [startWeek + 1, programId]);
+  }
+  return getProgram(viewer, programId);
+}
+
+async function addLoadedPhase(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  if (viewer.kind === "client") return json({ error: "Coach access required" }, 403);
+  const latest = await sqlOne<{ phase_number: number; sort_order: number; duration_weeks: number }>(
+    `select phase_number, sort_order, duration_weeks
+     from program_phases where program_id = $1
+     order by sort_order desc, phase_number desc limit 1`,
+    [programId],
+  );
+  const duration = Math.max(1, num(body.duration_weeks, latest?.duration_weeks ?? 4));
+  const phaseNumber = (latest?.phase_number ?? 0) + 1;
+  const phaseId = randomUUID();
+  await sql(
+    `insert into program_phases (id, program_id, name, phase_number, duration_weeks, sort_order, note)
+     values ($1,$2,$3,$4,$5,$6,$7)`,
+    [phaseId, programId, str(body.name) || `Phase ${phaseNumber}`, phaseNumber, duration, (latest?.sort_order ?? 0) + 1, str(body.note)],
+  );
+  const sourceWeek = await sqlOne<{ week_number: number }>(
+    "select max(week_number) as week_number from workouts where program_id = $1",
+    [programId],
+  );
+  const startWeek = Number(sourceWeek?.week_number ?? 0);
+  const loaded = Array.isArray(body.workouts) ? body.workouts : [];
+  let dayNumber = 0;
+  for (const raw of loaded) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const sourceId = str(item.source_workout_id);
+    const source = await sqlOne<Record<string, unknown>>(
+      `select w.* from workouts w
+       join programs p on p.id = w.program_id
+       where w.id = $1 and p.scope = $2`,
+      [sourceId, viewer.scope],
+    );
+    if (!source) continue;
+    dayNumber += 1;
+    const weekday = Math.min(7, Math.max(1, num(item.weekday, Number(source.weekday) || 1)));
+    for (let offset = 1; offset <= duration; offset++) {
+      const workoutId = randomUUID();
+      await sql(
+        `insert into workouts (id, program_id, phase_id, week_number, day_number, weekday, name, focus, est_duration_min, instruction)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          workoutId,
+          programId,
+          phaseId,
+          startWeek + offset,
+          dayNumber,
+          weekday,
+          str(item.name) || String(source.name),
+          source.focus ?? "",
+          source.est_duration_min ?? null,
+          source.instruction ?? "",
+        ],
+      );
+      const moves = await sql<Record<string, unknown>>(
+        "select * from workout_exercises where workout_id = $1 order by sort_order",
+        [sourceId],
+      );
+      for (const move of moves) {
+        await sql(
+          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [
+            randomUUID(),
+            workoutId,
+            move.exercise_id,
+            move.sort_order,
+            move.is_finisher,
+            move.sets,
+            move.reps,
+            move.target_load ?? "",
+            move.target_rpe ?? "",
+            move.rest_seconds,
+            move.notes ?? "",
+            move.group_tag ?? null,
+            move.sets_label ?? "",
+            move.rest_label ?? "",
+          ],
+        );
+      }
+    }
+  }
+  await sql("update programs set current_phase_id = $1, duration_weeks = $2 where id = $3", [phaseId, duration, programId]);
+  if (dayNumber) {
     await sql("update clients set current_week = $1 where program_id = $2", [startWeek + 1, programId]);
   }
   return getProgram(viewer, programId);
@@ -1611,15 +1859,10 @@ async function getToday(viewer: Viewer, url: URL) {
     [clientId],
   );
   let workout = null;
+  let workouts: Record<string, unknown>[] = [];
   if (client?.program_id) {
-    workout = await sqlOne<Record<string, unknown>>(
-      `select w.*, ph.name as phase_name
-       from workouts w
-       left join program_phases ph on ph.id = w.phase_id
-       where w.program_id = $1 and w.week_number = $2 and w.weekday = $3
-       limit 1`,
-      [client.program_id, client.current_week, weekday],
-    );
+    workouts = await scheduledWorkoutsForDate(clientId, today);
+    workout = workouts[0] ?? null;
   }
   const habits = await sql(
     `select h.*, coalesce(hl.completed, false) as completed
@@ -1631,7 +1874,12 @@ async function getToday(viewer: Viewer, url: URL) {
   );
   const nutrition = await sqlOne<Record<string, number>>(
     `select coalesce(sum(calories),0) as calories, coalesce(sum(protein),0) as protein,
-            coalesce(sum(carbs),0) as carbs, coalesce(sum(fats),0) as fats
+            coalesce(sum(carbs),0) as carbs, coalesce(sum(fats),0) as fats,
+            coalesce(sum(fiber),0) as fiber, coalesce(sum(sodium_mg),0) as sodium_mg,
+            coalesce(sum(sugar),0) as sugar, coalesce(sum(saturated_fat),0) as saturated_fat,
+            coalesce(sum(cholesterol_mg),0) as cholesterol_mg, coalesce(sum(potassium_mg),0) as potassium_mg,
+            coalesce(sum(calcium_mg),0) as calcium_mg, coalesce(sum(iron_mg),0) as iron_mg,
+            coalesce(sum(vitamin_d_mcg),0) as vitamin_d_mcg
      from nutrition_logs where client_id = $1 and logged_on = $2::date`,
     [clientId, today],
   );
@@ -1663,6 +1911,7 @@ async function getToday(viewer: Viewer, url: URL) {
     day_target: dayTarget,
     client,
     workout,
+    workouts,
     session,
     habits,
     nutrition,
@@ -1676,7 +1925,7 @@ async function getToday(viewer: Viewer, url: URL) {
           )
         )?.label || ""
       : "",
-    restDay: Boolean(client?.program_id) && !workout,
+    restDay: Boolean(client?.program_id) && workouts.length === 0,
     optionalSaturday:
       weekday === 6
         ? (
@@ -1877,10 +2126,10 @@ async function getNutrition(viewer: Viewer, url: URL) {
     [clientId, day],
   );
   const recent = await sql(
-    `select food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, max(created_at) as last_logged
+    `select food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg, serving_qty, serving_unit, servings, food_id, max(created_at) as last_logged
      from nutrition_logs
      where client_id = $1
-     group by food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id
+     group by food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg, serving_qty, serving_unit, servings, food_id
      order by last_logged desc
      limit 12`,
     [clientId],
@@ -1888,6 +2137,9 @@ async function getNutrition(viewer: Viewer, url: URL) {
   const frequent = await sql(
     `select food_name, count(*)::int as times,
             avg(calories) as calories, avg(protein) as protein, avg(carbs) as carbs, avg(fats) as fats,
+            avg(fiber) as fiber, avg(sodium_mg) as sodium_mg, avg(sugar) as sugar, avg(saturated_fat) as saturated_fat,
+            avg(cholesterol_mg) as cholesterol_mg, avg(potassium_mg) as potassium_mg, avg(calcium_mg) as calcium_mg,
+            avg(iron_mg) as iron_mg, avg(vitamin_d_mcg) as vitamin_d_mcg,
             max(serving_qty) as serving_qty, max(serving_unit) as serving_unit, max(servings) as servings
      from nutrition_logs
      where client_id = $1
@@ -1961,8 +2213,9 @@ async function dayTargetFor(clientId: string, day: string) {
     protein_target: number;
     carb_target: number;
     fat_target: number;
+    fiber_target: number;
   }>(
-    `select weekday, day_type, calorie_target, protein_target, carb_target, fat_target
+    `select weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target
      from client_day_targets where client_id = $1 and weekday = $2`,
     [clientId, weekday],
   );
@@ -1982,6 +2235,7 @@ async function dayTargetFor(clientId: string, day: string) {
     protein_target: client?.protein_target ?? 120,
     carb_target: client?.carb_target ?? 160,
     fat_target: client?.fat_target ?? 55,
+    fiber_target: 25,
   };
 }
 
@@ -1993,8 +2247,8 @@ async function seedDayTargets(
   for (let weekday = 1; weekday <= 7; weekday++) {
     const training = trainingDays.includes(weekday);
     await sql(
-      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (client_id, weekday) do nothing`,
       [
         randomUUID(),
@@ -2005,6 +2259,7 @@ async function seedDayTargets(
         targets.protein_target,
         training ? targets.carb_target : Math.max(targets.carb_target - 40, 60),
         targets.fat_target,
+        25,
       ],
     );
   }
@@ -2040,14 +2295,15 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     const weekday = num(day.weekday);
     if (weekday < 1 || weekday > 7) continue;
     await sql(
-      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (client_id, weekday) do update set
          day_type = excluded.day_type,
          calorie_target = excluded.calorie_target,
          protein_target = excluded.protein_target,
          carb_target = excluded.carb_target,
-         fat_target = excluded.fat_target`,
+         fat_target = excluded.fat_target,
+         fiber_target = excluded.fiber_target`,
       [
         randomUUID(),
         clientId,
@@ -2057,6 +2313,7 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
         num(day.protein_target, 120),
         num(day.carb_target, 160),
         num(day.fat_target, 55),
+        num(day.fiber_target, 25),
       ],
     );
   }
@@ -2171,14 +2428,15 @@ async function applyMacroTargets(clientId: string, targets: Record<string, unkno
       const weekday = num(day.weekday);
       if (weekday < 1 || weekday > 7) continue;
       await sql(
-        `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
-         values ($1,$2,$3,$4,$5,$6,$7,$8)
+        `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
          on conflict (client_id, weekday) do update set
            day_type = excluded.day_type,
            calorie_target = excluded.calorie_target,
            protein_target = excluded.protein_target,
            carb_target = excluded.carb_target,
-           fat_target = excluded.fat_target`,
+           fat_target = excluded.fat_target,
+           fiber_target = excluded.fiber_target`,
         [
           randomUUID(),
           clientId,
@@ -2188,6 +2446,7 @@ async function applyMacroTargets(clientId: string, targets: Record<string, unkno
           num(day.protein_target, 120),
           num(day.carb_target, 160),
           num(day.fat_target, 55),
+          num(day.fiber_target, 25),
         ],
       );
     }
@@ -2222,14 +2481,15 @@ async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
   if (!source) return badRequest("Choose a day to copy from");
   for (let weekday = 1; weekday <= 7; weekday++) {
     await sql(
-      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (client_id, weekday) do update set
          day_type = excluded.day_type,
          calorie_target = excluded.calorie_target,
          protein_target = excluded.protein_target,
          carb_target = excluded.carb_target,
-         fat_target = excluded.fat_target`,
+         fat_target = excluded.fat_target,
+         fiber_target = excluded.fiber_target`,
       [
         randomUUID(),
         clientId,
@@ -2239,6 +2499,7 @@ async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
         source.protein_target,
         source.carb_target,
         source.fat_target,
+        source.fiber_target ?? 25,
       ],
     );
   }
@@ -2258,14 +2519,15 @@ async function presetDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     const isTraining = trainingDays.includes(weekday);
     const source = isTraining ? training : rest;
     await sql(
-      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (client_id, weekday) do update set
          day_type = excluded.day_type,
          calorie_target = excluded.calorie_target,
          protein_target = excluded.protein_target,
          carb_target = excluded.carb_target,
-         fat_target = excluded.fat_target`,
+         fat_target = excluded.fat_target,
+         fiber_target = excluded.fiber_target`,
       [
         randomUUID(),
         clientId,
@@ -2275,6 +2537,7 @@ async function presetDayTargets(viewer: Viewer, body: Record<string, unknown>) {
         num(source.protein_target, 120),
         num(source.carb_target, isTraining ? 160 : 120),
         num(source.fat_target, 55),
+        num(source.fiber_target, 25),
       ],
     );
   }
@@ -2295,8 +2558,8 @@ async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
   const food = str(body.food_name) || (bool(body.quick_add) ? "Quick add" : "");
   if (!MEALS.has(meal) || !food) return badRequest("Meal and food name are required");
   await sql(
-    `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
     [
       randomUUID(),
       clientId,
@@ -2311,13 +2574,14 @@ async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
       str(body.serving_unit, "serving") || "serving",
       num(body.servings, 1),
       str(body.food_id) || null,
+      ...microParams(body),
     ],
   );
   if (bool(body.save_food)) {
     await sql(
-      `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats)
-       values ($1,$2,$3,$4,$5,$6,$7)`,
-      [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats)],
+      `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats), ...microParams(body)],
     );
   }
   return json({ ok: true });
@@ -2335,8 +2599,8 @@ async function copyNutritionDay(viewer: Viewer, body: Record<string, unknown>) {
   );
   for (const log of logs) {
     await sql(
-      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
       [
         randomUUID(),
         clientId,
@@ -2351,6 +2615,7 @@ async function copyNutritionDay(viewer: Viewer, body: Record<string, unknown>) {
         log.serving_unit,
         log.servings,
         log.food_id,
+        ...microParams(log),
       ],
     );
   }
@@ -2371,8 +2636,8 @@ async function copyNutritionMeal(viewer: Viewer, body: Record<string, unknown>) 
   );
   for (const log of logs) {
     await sql(
-      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
       [
         randomUUID(),
         clientId,
@@ -2387,6 +2652,7 @@ async function copyNutritionMeal(viewer: Viewer, body: Record<string, unknown>) 
         log.serving_unit,
         log.servings,
         log.food_id,
+        ...microParams(log),
       ],
     );
   }
@@ -2487,9 +2753,9 @@ async function saveFood(viewer: Viewer, body: Record<string, unknown>) {
   const food = str(body.food_name);
   if (!food) return badRequest("Food name is required");
   await sql(
-    `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats)
-     values ($1,$2,$3,$4,$5,$6,$7)`,
-    [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats)],
+    `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+    [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats), ...microParams(body)],
   );
   return json({ ok: true });
 }
@@ -2584,6 +2850,25 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
     );
   }
   return json({ ok: true });
+}
+
+function microParams(source: Record<string, unknown>) {
+  return [
+    num(source.fiber),
+    num(source.sodium_mg),
+    num(source.sugar),
+    num(source.saturated_fat),
+    num(source.cholesterol_mg),
+    num(source.potassium_mg),
+    num(source.calcium_mg),
+    num(source.iron_mg),
+    num(source.vitamin_d_mcg),
+  ];
+}
+
+function optionalWatch(value: unknown): number | null {
+  if (value === null || value === "") return null;
+  return num(value);
 }
 
 function optionalNum(value: unknown): number | null {

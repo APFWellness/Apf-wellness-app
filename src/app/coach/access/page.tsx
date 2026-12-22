@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useSession } from "@/components/session";
+import { PasswordField } from "@/components/password-field";
 
 type Account = {
   id: string;
@@ -144,13 +145,11 @@ function AccessGroup({
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-            <input
-              className="field"
-              type="password"
+            <PasswordField
               placeholder="Set or reset password"
               minLength={8}
               value={passwords[account.id] || ""}
-              onChange={(event) => onPassword(account.id, event.target.value)}
+              onChange={(value) => onPassword(account.id, value)}
             />
             <button className="btn btn-primary" type="button" onClick={() => void onSet(accountType, account.id)}>
               Set password

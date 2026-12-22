@@ -7,6 +7,7 @@ import { NutritionDiary } from "@/components/nutrition-diary";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { PhotoGallery } from "@/components/photo-gallery";
+import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { api } from "@/lib/api";
 
@@ -146,6 +147,7 @@ export default function CoachClientPage() {
           <button className="btn btn-blush" type="submit">Save notes</button>
         </form>
       )}
+      {tab === "workouts" && <WeekSchedule clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}
@@ -161,6 +163,7 @@ export default function CoachClientPage() {
         </div>
       )}
       {tab !== "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
+      {tab === "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
       {tab === "food" && <NutritionDiary clientId={params.id} mode="coach" />}
       {tab === "stats" && <BodyStatsPanel clientId={params.id} />}
       {tab === "progress" && (

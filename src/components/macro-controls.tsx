@@ -12,6 +12,7 @@ type DayTarget = {
   protein_target: number;
   carb_target: number;
   fat_target: number;
+  fiber_target?: number;
 };
 
 type MacroRequest = {
@@ -97,6 +98,7 @@ export function ClientMacroPanel({
                 <input className="field" type="number" value={row.protein_target} onChange={(e) => updateDay(row.weekday, { protein_target: Number(e.target.value) })} aria-label="Protein" />
                 <input className="field" type="number" value={row.carb_target} onChange={(e) => updateDay(row.weekday, { carb_target: Number(e.target.value) })} aria-label="Carbs" />
                 <input className="field" type="number" value={row.fat_target} onChange={(e) => updateDay(row.weekday, { fat_target: Number(e.target.value) })} aria-label="Fat" />
+                <input className="field" type="number" value={row.fiber_target ?? 25} onChange={(e) => updateDay(row.weekday, { fiber_target: Number(e.target.value) })} aria-label="Fiber" />
               </div>
             </div>
           ))}
@@ -124,10 +126,15 @@ export function CoachMacroControls({ clientId, onSaved }: { clientId: string; on
   const [allowed, setAllowed] = useState(false);
   const [ready, setReady] = useState(false);
   const [requests, setRequests] = useState<MacroRequest[]>([]);
+  const [varianceMode, setVarianceMode] = useState<"grams" | "percent">("grams");
+  const [varianceValue, setVarianceValue] = useState("5");
+  const [varianceMessage, setVarianceMessage] = useState("");
 
   async function load() {
-    const detail = await api<{ client: { can_edit_own_macros?: boolean } }>(`/api/clients/${clientId}`);
+    const detail = await api<{ client: { can_edit_own_macros?: boolean; macro_variance_mode?: string; macro_variance_value?: number } }>(`/api/clients/${clientId}`);
     setAllowed(Boolean(detail.client.can_edit_own_macros));
+    setVarianceMode(detail.client.macro_variance_mode === "percent" ? "percent" : "grams");
+    setVarianceValue(String(detail.client.macro_variance_value ?? 5));
     setRequests(await api<MacroRequest[]>(`/api/macro-requests?clientId=${clientId}`));
     setReady(true);
   }
@@ -168,6 +175,36 @@ export function CoachMacroControls({ clientId, onSaved }: { clientId: string; on
         <span className="font-bold">Allow client to adjust own macros</span>
         <input type="checkbox" checked={allowed} onChange={(e) => void toggle(e.target.checked)} />
       </label>
+      <div className="grid gap-2 rounded-2xl bg-cream p-3">
+        <p className="font-bold">Macro variance</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`btn ${varianceMode === "grams" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setVarianceMode("grams")}>By Grams</button>
+          <button className={`btn ${varianceMode === "percent" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setVarianceMode("percent")}>By Percentage</button>
+        </div>
+        <label className="grid gap-1 text-sm font-bold">
+          {varianceMode === "percent" ? "Allowed percent" : "Allowed grams"}
+          <input className="field" type="number" min={0} step="0.5" value={varianceValue} onChange={(e) => setVarianceValue(e.target.value)} />
+        </label>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setVarianceMessage("");
+            void api(`/api/clients/${clientId}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                macro_variance_mode: varianceMode,
+                macro_variance_value: Number(varianceValue),
+              }),
+            })
+              .then(() => setVarianceMessage("Macro variance saved."))
+              .catch((err: Error) => setVarianceMessage(err.message));
+          }}
+        >
+          Save variance
+        </button>
+        {varianceMessage && <p className="text-sm text-muted">{varianceMessage}</p>}
+      </div>
       {pending.map((row) => (
         <div key={row.id} className="rounded-2xl bg-cream p-3">
           <p className="font-bold">{row.request_type === "permission" ? "Wants to edit macros" : "Proposed new macros"}</p>

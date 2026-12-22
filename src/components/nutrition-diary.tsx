@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-controls";
+import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"] as const;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -14,6 +15,7 @@ type DayTarget = {
   protein_target: number;
   carb_target: number;
   fat_target: number;
+  fiber_target?: number;
 };
 
 type Log = {
@@ -27,6 +29,15 @@ type Log = {
   serving_qty: number;
   serving_unit: string;
   servings: number;
+  fiber?: number;
+  sodium_mg?: number;
+  sugar?: number;
+  saturated_fat?: number;
+  cholesterol_mg?: number;
+  potassium_mg?: number;
+  calcium_mg?: number;
+  iron_mg?: number;
+  vitamin_d_mcg?: number;
 };
 
 type FoodHit = {
@@ -41,6 +52,15 @@ type FoodHit = {
   protein: number;
   carbs: number;
   fats: number;
+  fiber?: number;
+  sodium_mg?: number;
+  sugar?: number;
+  saturated_fat?: number;
+  cholesterol_mg?: number;
+  potassium_mg?: number;
+  calcium_mg?: number;
+  iron_mg?: number;
+  vitamin_d_mcg?: number;
   source?: string;
 };
 
@@ -51,6 +71,14 @@ type DiaryPayload = {
     water_target_oz: number;
     nutrition_notes: string;
     can_edit_own_macros?: boolean;
+    sodium_limit_mg?: number;
+    sugar_limit_g?: number | null;
+    saturated_fat_limit_g?: number | null;
+    cholesterol_limit_mg?: number | null;
+    potassium_goal_mg?: number | null;
+    calcium_goal_mg?: number | null;
+    iron_goal_mg?: number | null;
+    vitamin_d_goal_mcg?: number | null;
   };
   pending_macro_request?: {
     id: string;
@@ -134,8 +162,11 @@ export function NutritionDiary({
           <MacroBar label="Protein" value={totals.protein} target={target.protein_target} />
           <MacroBar label="Carbs" value={totals.carbs} target={target.carb_target} />
           <MacroBar label="Fat" value={totals.fats} target={target.fat_target} />
+          <MacroBar label="Fiber" value={totals.fiber} target={target.fiber_target ?? 25} />
         </div>
       </section>
+
+      <MicrosSection client={diary.client} totals={totals} mode={mode} clientId={clientId} onSaved={() => void load(diary.day)} />
 
       {mode === "client" && (
         <div className="grid grid-cols-2 gap-2">
@@ -408,6 +439,9 @@ function CoachNutritionTools({
                 <label className="text-xs font-bold text-muted">Fat
                   <input className="field mt-1" type="number" value={row.fat_target} onChange={(e) => updateDay(row.weekday, { fat_target: Number(e.target.value) })} />
                 </label>
+                <label className="text-xs font-bold text-muted">Fiber
+                  <input className="field mt-1" type="number" value={row.fiber_target ?? 25} onChange={(e) => updateDay(row.weekday, { fiber_target: Number(e.target.value) })} />
+                </label>
               </div>
             </div>
           ))}
@@ -468,7 +502,22 @@ function AddFoodModal({
   const [searchingRemote, setSearchingRemote] = useState(false);
   const [selected, setSelected] = useState<FoodHit | null>(null);
   const [servings, setServings] = useState("1");
-  const [quick, setQuick] = useState({ name: "", calories: "", protein: "", carbs: "", fats: "" });
+  const [quick, setQuick] = useState({
+    name: "",
+    calories: "",
+    protein: "",
+    carbs: "",
+    fats: "",
+    fiber: "",
+    sodium_mg: "",
+    sugar: "",
+    saturated_fat: "",
+    cholesterol_mg: "",
+    potassium_mg: "",
+    calcium_mg: "",
+    iron_mg: "",
+    vitamin_d_mcg: "",
+  });
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -495,6 +544,7 @@ function AddFoodModal({
         protein: round1((Number(selected.protein) / baseServings) * multiplier),
         carbs: round1((Number(selected.carbs) / baseServings) * multiplier),
         fats: round1((Number(selected.fats) / baseServings) * multiplier),
+        ...scaleMicros(selected as unknown as Record<string, unknown>, multiplier, baseServings),
       }
     : null;
 
@@ -562,6 +612,15 @@ function AddFoodModal({
             <input className="field" placeholder="Protein" value={quick.protein} onChange={(e) => setQuick({ ...quick, protein: e.target.value })} />
             <input className="field" placeholder="Carbs" value={quick.carbs} onChange={(e) => setQuick({ ...quick, carbs: e.target.value })} />
             <input className="field" placeholder="Fat" value={quick.fats} onChange={(e) => setQuick({ ...quick, fats: e.target.value })} />
+            <input className="field" placeholder="Fiber g" value={quick.fiber} onChange={(e) => setQuick({ ...quick, fiber: e.target.value })} />
+            <input className="field" placeholder="Sodium mg" value={quick.sodium_mg} onChange={(e) => setQuick({ ...quick, sodium_mg: e.target.value })} />
+            <input className="field" placeholder="Sugar g" value={quick.sugar} onChange={(e) => setQuick({ ...quick, sugar: e.target.value })} />
+            <input className="field" placeholder="Saturated fat g" value={quick.saturated_fat} onChange={(e) => setQuick({ ...quick, saturated_fat: e.target.value })} />
+            <input className="field" placeholder="Cholesterol mg" value={quick.cholesterol_mg} onChange={(e) => setQuick({ ...quick, cholesterol_mg: e.target.value })} />
+            <input className="field" placeholder="Potassium mg" value={quick.potassium_mg} onChange={(e) => setQuick({ ...quick, potassium_mg: e.target.value })} />
+            <input className="field" placeholder="Calcium mg" value={quick.calcium_mg} onChange={(e) => setQuick({ ...quick, calcium_mg: e.target.value })} />
+            <input className="field" placeholder="Iron mg" value={quick.iron_mg} onChange={(e) => setQuick({ ...quick, iron_mg: e.target.value })} />
+            <input className="field" placeholder="Vitamin D mcg" value={quick.vitamin_d_mcg} onChange={(e) => setQuick({ ...quick, vitamin_d_mcg: e.target.value })} />
             <button className="btn btn-primary" onClick={() => void addQuick()}>Add quick entry</button>
           </div>
         ) : (
@@ -602,7 +661,7 @@ function AddFoodModal({
                   {servings} × {selected.serving_qty ?? 1} {selected.serving_unit ?? "serving"}
                 </p>
                 <p className="font-bold">
-                  {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f
+                  {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f · {scaled.fiber}g fiber
                 </p>
                 <button className="btn btn-primary mt-3 w-full" onClick={() => void addSelected()}>Add food</button>
               </div>
@@ -638,15 +697,161 @@ function MacroBar({ label, value, target }: { label: string; value: number; targ
   );
 }
 
-function sumLogs(logs: { calories: number; protein: number; carbs: number; fats: number }[]) {
+function sumLogs(logs: Log[]) {
   return logs.reduce(
-    (sum, log) => ({
-      calories: sum.calories + Number(log.calories),
-      protein: sum.protein + Number(log.protein),
-      carbs: sum.carbs + Number(log.carbs),
-      fats: sum.fats + Number(log.fats),
-    }),
-    { calories: 0, protein: 0, carbs: 0, fats: 0 },
+    (sum, log) => {
+      const micros = readMicros(log as unknown as Record<string, unknown>);
+      return {
+        calories: sum.calories + Number(log.calories),
+        protein: sum.protein + Number(log.protein),
+        carbs: sum.carbs + Number(log.carbs),
+        fats: sum.fats + Number(log.fats),
+        fiber: sum.fiber + micros.fiber,
+        sodium_mg: sum.sodium_mg + micros.sodium_mg,
+        sugar: sum.sugar + micros.sugar,
+        saturated_fat: sum.saturated_fat + micros.saturated_fat,
+        cholesterol_mg: sum.cholesterol_mg + micros.cholesterol_mg,
+        potassium_mg: sum.potassium_mg + micros.potassium_mg,
+        calcium_mg: sum.calcium_mg + micros.calcium_mg,
+        iron_mg: sum.iron_mg + micros.iron_mg,
+        vitamin_d_mcg: sum.vitamin_d_mcg + micros.vitamin_d_mcg,
+      };
+    },
+    {
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fats: 0,
+      fiber: 0,
+      sodium_mg: 0,
+      sugar: 0,
+      saturated_fat: 0,
+      cholesterol_mg: 0,
+      potassium_mg: 0,
+      calcium_mg: 0,
+      iron_mg: 0,
+      vitamin_d_mcg: 0,
+    },
+  );
+}
+
+const MICRO_LABELS: Record<MicroField, { label: string; unit: string; kind: "limit" | "goal" }> = {
+  fiber: { label: "Fiber", unit: "g", kind: "goal" },
+  sodium_mg: { label: "Sodium", unit: "mg", kind: "limit" },
+  sugar: { label: "Sugar", unit: "g", kind: "limit" },
+  saturated_fat: { label: "Saturated fat", unit: "g", kind: "limit" },
+  cholesterol_mg: { label: "Cholesterol", unit: "mg", kind: "limit" },
+  potassium_mg: { label: "Potassium", unit: "mg", kind: "goal" },
+  calcium_mg: { label: "Calcium", unit: "mg", kind: "goal" },
+  iron_mg: { label: "Iron", unit: "mg", kind: "goal" },
+  vitamin_d_mcg: { label: "Vitamin D", unit: "mcg", kind: "goal" },
+};
+
+function MicrosSection({
+  client,
+  totals,
+  mode,
+  clientId,
+  onSaved,
+}: {
+  client: DiaryPayload["client"];
+  totals: ReturnType<typeof sumLogs>;
+  mode: "client" | "coach";
+  clientId: string;
+  onSaved: () => void;
+}) {
+  const [watch, setWatch] = useState({
+    sodium_limit_mg: String(client.sodium_limit_mg ?? 2300),
+    sugar_limit_g: client.sugar_limit_g == null ? "" : String(client.sugar_limit_g),
+    saturated_fat_limit_g: client.saturated_fat_limit_g == null ? "" : String(client.saturated_fat_limit_g),
+    cholesterol_limit_mg: client.cholesterol_limit_mg == null ? "" : String(client.cholesterol_limit_mg),
+    potassium_goal_mg: client.potassium_goal_mg == null ? "" : String(client.potassium_goal_mg),
+    calcium_goal_mg: client.calcium_goal_mg == null ? "" : String(client.calcium_goal_mg),
+    iron_goal_mg: client.iron_goal_mg == null ? "" : String(client.iron_goal_mg),
+    vitamin_d_goal_mcg: client.vitamin_d_goal_mcg == null ? "" : String(client.vitamin_d_goal_mcg),
+  });
+  const targets: Record<MicroField, number | null> = {
+    fiber: null,
+    sodium_mg: Number(client.sodium_limit_mg ?? 2300),
+    sugar: client.sugar_limit_g == null ? null : Number(client.sugar_limit_g),
+    saturated_fat: client.saturated_fat_limit_g == null ? null : Number(client.saturated_fat_limit_g),
+    cholesterol_mg: client.cholesterol_limit_mg == null ? null : Number(client.cholesterol_limit_mg),
+    potassium_mg: client.potassium_goal_mg == null ? null : Number(client.potassium_goal_mg),
+    calcium_mg: client.calcium_goal_mg == null ? null : Number(client.calcium_goal_mg),
+    iron_mg: client.iron_goal_mg == null ? null : Number(client.iron_goal_mg),
+    vitamin_d_mcg: client.vitamin_d_goal_mcg == null ? null : Number(client.vitamin_d_goal_mcg),
+  };
+
+  return (
+    <section className="card space-y-3 p-4">
+      <h2 className="display text-2xl">Sodium & Micronutrients</h2>
+      <div className="space-y-2">
+        {MICRO_FIELDS.filter((field) => field !== "fiber").map((field) => {
+          const meta = MICRO_LABELS[field];
+          const value = totals[field];
+          const target = targets[field];
+          const over = meta.kind === "limit" && target != null && value > target;
+          return (
+            <div key={field} className="flex items-center justify-between gap-3 rounded-2xl bg-cream px-3 py-2 text-sm">
+              <span className="font-bold">{meta.label}</span>
+              <span className={over ? "font-bold text-[#9a3b3b]" : ""}>
+                {Math.round(value * 10) / 10}{meta.unit}
+                {target != null ? ` / ${target}${meta.unit}` : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {mode === "coach" && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-xs font-bold text-muted">Sodium limit mg
+            <input className="field mt-1" type="number" value={watch.sodium_limit_mg} onChange={(e) => setWatch({ ...watch, sodium_limit_mg: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Sugar limit g
+            <input className="field mt-1" type="number" value={watch.sugar_limit_g} onChange={(e) => setWatch({ ...watch, sugar_limit_g: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Saturated fat limit g
+            <input className="field mt-1" type="number" value={watch.saturated_fat_limit_g} onChange={(e) => setWatch({ ...watch, saturated_fat_limit_g: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Cholesterol limit mg
+            <input className="field mt-1" type="number" value={watch.cholesterol_limit_mg} onChange={(e) => setWatch({ ...watch, cholesterol_limit_mg: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Potassium goal mg
+            <input className="field mt-1" type="number" value={watch.potassium_goal_mg} onChange={(e) => setWatch({ ...watch, potassium_goal_mg: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Calcium goal mg
+            <input className="field mt-1" type="number" value={watch.calcium_goal_mg} onChange={(e) => setWatch({ ...watch, calcium_goal_mg: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Iron goal mg
+            <input className="field mt-1" type="number" value={watch.iron_goal_mg} onChange={(e) => setWatch({ ...watch, iron_goal_mg: e.target.value })} />
+          </label>
+          <label className="text-xs font-bold text-muted">Vitamin D goal mcg
+            <input className="field mt-1" type="number" value={watch.vitamin_d_goal_mcg} onChange={(e) => setWatch({ ...watch, vitamin_d_goal_mcg: e.target.value })} />
+          </label>
+          <button
+            className="btn btn-primary sm:col-span-2"
+            type="button"
+            onClick={() =>
+              void api(`/api/clients/${clientId}`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                  sodium_limit_mg: Number(watch.sodium_limit_mg || 2300),
+                  sugar_limit_g: watch.sugar_limit_g === "" ? null : Number(watch.sugar_limit_g),
+                  saturated_fat_limit_g: watch.saturated_fat_limit_g === "" ? null : Number(watch.saturated_fat_limit_g),
+                  cholesterol_limit_mg: watch.cholesterol_limit_mg === "" ? null : Number(watch.cholesterol_limit_mg),
+                  potassium_goal_mg: watch.potassium_goal_mg === "" ? null : Number(watch.potassium_goal_mg),
+                  calcium_goal_mg: watch.calcium_goal_mg === "" ? null : Number(watch.calcium_goal_mg),
+                  iron_goal_mg: watch.iron_goal_mg === "" ? null : Number(watch.iron_goal_mg),
+                  vitamin_d_goal_mcg: watch.vitamin_d_goal_mcg === "" ? null : Number(watch.vitamin_d_goal_mcg),
+                }),
+              }).then(onSaved)
+            }
+          >
+            Save watch targets
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
