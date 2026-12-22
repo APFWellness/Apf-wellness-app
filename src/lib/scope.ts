@@ -183,8 +183,8 @@ async function cloneProductionToPreview(): Promise<void> {
     const next = randomUUID();
     clientMap.set(String(row.id), next);
     await sql(
-      `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+      `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id, can_edit_own_macros)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
       [
         next,
         "preview",
@@ -206,6 +206,7 @@ async function cloneProductionToPreview(): Promise<void> {
         row.steps_goal ?? null,
         row.body_fat_goal ?? "",
         row.trainerize_id ?? null,
+        row.can_edit_own_macros ?? false,
       ],
     );
   }
@@ -411,6 +412,27 @@ async function cloneProductionToPreview(): Promise<void> {
     "body_fat_pct",
     "skeletal_muscle_mass",
     "notes",
+    "chest_in",
+    "waist_in",
+    "belly_button_in",
+    "under_belly_button_in",
+    "hips_in",
+    "upper_thigh_in",
+  ]);
+  await copySimple("client_custom_measurements", clientIds, clientMap, [
+    "logged_on",
+    "name",
+    "value",
+    "unit",
+    "created_at",
+  ]);
+  await copySimple("macro_approval_requests", clientIds, clientMap, [
+    "status",
+    "requested_note",
+    "requested_targets_json",
+    "request_type",
+    "created_at",
+    "resolved_at",
   ]);
 
   const photos = await sql<Row>(

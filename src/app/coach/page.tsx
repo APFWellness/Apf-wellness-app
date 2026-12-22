@@ -21,14 +21,20 @@ type RosterClient = {
 
 export default function CoachRosterPage() {
   const [roster, setRoster] = useState<RosterClient[]>([]);
+  const [pendingMacros, setPendingMacros] = useState<{ id: string; client_id: string; client_name: string; request_type: string }[]>([]);
   const [coaches, setCoaches] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", coach_id: "", membership: "coaching" });
 
   async function load() {
-    const data = await api<{ roster: RosterClient[]; coaches: { id: string; name: string }[] }>("/api/dashboard");
+    const data = await api<{
+      roster: RosterClient[];
+      coaches: { id: string; name: string }[];
+      pending_macros?: { id: string; client_id: string; client_name: string; request_type: string }[];
+    }>("/api/dashboard");
     setRoster(data.roster);
+    setPendingMacros(data.pending_macros ?? []);
     setCoaches(data.coaches);
     setForm((current) => ({ ...current, coach_id: current.coach_id || data.coaches[0]?.id || "" }));
   }
@@ -57,6 +63,16 @@ export default function CoachRosterPage() {
         </button>
       </div>
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+      {pendingMacros.length > 0 && (
+        <section className="card space-y-2 p-4">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#9a5b12]">Macro requests</p>
+          {pendingMacros.map((row) => (
+            <Link key={row.id} href={`/coach/clients/${row.client_id}?tab=food`} className="block rounded-2xl bg-cream px-3 py-2 text-sm font-bold">
+              {row.client_name} · {row.request_type === "permission" ? "Wants to edit macros" : "Proposed new macros"}
+            </Link>
+          ))}
+        </section>
+      )}
       {open && (
         <form className="card grid gap-3 p-4" onSubmit={(event) => void addClient(event)}>
           <input className="field" placeholder="Client name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />

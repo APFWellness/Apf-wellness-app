@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-controls";
 
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"] as const;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -49,7 +50,15 @@ type DiaryPayload = {
     name: string;
     water_target_oz: number;
     nutrition_notes: string;
+    can_edit_own_macros?: boolean;
   };
+  pending_macro_request?: {
+    id: string;
+    request_type: "permission" | "targets";
+    requested_note: string;
+    requested_targets_json: { days?: DayTarget[] } | null;
+    status: string;
+  } | null;
   day: string;
   weekday: number;
   day_target: DayTarget;
@@ -241,6 +250,19 @@ export function NutritionDiary({
           {data.client.nutrition_notes && <p className="mt-2 text-sm">{data.client.nutrition_notes}</p>}
           {data.day_note && <p className="mt-2 text-sm text-muted">{data.day_note}</p>}
         </section>
+      )}
+
+      {mode === "client" && (
+        <ClientMacroPanel
+          clientId={clientId}
+          canEdit={Boolean(diary.client.can_edit_own_macros)}
+          pending={diary.pending_macro_request ?? null}
+          onSaved={() => void load(diary.day)}
+        />
+      )}
+
+      {mode === "coach" && (
+        <CoachMacroControls clientId={clientId} onSaved={() => void load(diary.day)} />
       )}
 
       {mode === "coach" && (

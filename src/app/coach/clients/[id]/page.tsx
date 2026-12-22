@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NutritionDiary } from "@/components/nutrition-diary";
+import { BodyStatsPanel } from "@/components/body-stats-panel";
+import { CoachMacroControls } from "@/components/macro-controls";
 import { api } from "@/lib/api";
-import { formatStudioDate } from "@/lib/dates";
 
 type ClientDetail = {
   client: {
@@ -34,7 +35,6 @@ export default function CoachClientPage() {
   const search = useSearchParams();
   const tab = search.get("tab") || "workouts";
   const [detail, setDetail] = useState<ClientDetail | null>(null);
-  const [stats, setStats] = useState<{ id: string; logged_on: string; weight: number | null; body_fat_pct: number | null; skeletal_muscle_mass: number | null }[]>([]);
   const [notes, setNotes] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
@@ -45,7 +45,6 @@ export default function CoachClientPage() {
       setNotes(data.client.notes);
       setLoginEmail(data.client.email ?? "");
     });
-    void api<typeof stats>(`/api/stats?clientId=${params.id}`).then(setStats);
   }, [params.id]);
 
   if (!detail) return <p>Loading client…</p>;
@@ -115,19 +114,9 @@ export default function CoachClientPage() {
           ))}
         </div>
       )}
+      {tab !== "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
       {tab === "food" && <NutritionDiary clientId={params.id} mode="coach" />}
-      {tab === "stats" && (
-        <div className="card divide-y divide-line">
-          {stats.map((row) => (
-            <div key={row.id} className="grid grid-cols-2 gap-2 p-4 text-sm sm:grid-cols-4">
-              <span>{formatStudioDate(row.logged_on)}</span>
-              <span>{row.weight == null ? "—" : `${row.weight} lb`}</span>
-              <span>{row.body_fat_pct == null ? "—" : `${row.body_fat_pct}% fat`}</span>
-              <span>{row.skeletal_muscle_mass == null ? "—" : `${row.skeletal_muscle_mass} lb SMM`}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === "stats" && <BodyStatsPanel clientId={params.id} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { ExerciseDemo } from "@/components/exercise-demo";
 
 type Exercise = {
   id: string;
@@ -68,8 +69,17 @@ export default function ExerciseLibraryPage() {
         <input className="field" placeholder="Muscle group" value={form.muscle_group} onChange={(e) => setForm({ ...form, muscle_group: e.target.value })} />
         <input className="field" placeholder="Equipment" value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value })} />
         <textarea className="field min-h-24" placeholder="Coaching cues" value={form.cues} onChange={(e) => setForm({ ...form, cues: e.target.value })} />
-        <input className="field" placeholder="Video URL" value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} />
-        <input className="field" type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/gif,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input className="field" placeholder="YouTube or Vimeo URL" value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} />
+        <input className="field" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        {(form.video_url || file) && (
+          <ExerciseDemo
+            name={form.name || "Exercise"}
+            videoUrl={form.video_url || null}
+            mediaId={null}
+            trainer
+          />
+        )}
+        {file && <p className="text-sm text-muted">Selected video: {file.name}. Save to preview the uploaded file.</p>}
         <button className="btn btn-primary" type="submit">{editing ? "Save changes" : "Add to library"}</button>
       </form>
       <div className="grid gap-3">
@@ -97,10 +107,24 @@ export default function ExerciseLibraryPage() {
               </button>
             </div>
             <p className="mt-3 text-sm">{exercise.cues}</p>
-            {exercise.video_url && <p className="mt-2 truncate text-xs text-muted">{exercise.video_url}</p>}
-            {exercise.media_id && (
-              <video className="mt-3 w-full rounded-2xl" controls src={`/api/media/${exercise.media_id}`} />
-            )}
+            <div className="mt-3">
+              <ExerciseDemo
+                name={exercise.name}
+                videoUrl={exercise.video_url}
+                mediaId={exercise.media_id}
+                trainer
+                onAdd={() => {
+                  setEditing(exercise.id);
+                  setForm({
+                    name: exercise.name,
+                    muscle_group: exercise.muscle_group,
+                    equipment: exercise.equipment,
+                    cues: exercise.cues,
+                    video_url: exercise.video_url ?? "",
+                  });
+                }}
+              />
+            </div>
           </article>
         ))}
       </div>

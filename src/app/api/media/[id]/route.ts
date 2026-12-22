@@ -8,6 +8,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    return await readMedia(request, context);
+  } catch (error) {
+    console.error(error);
+    return Response.json({ error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+async function readMedia(request: Request, context: { params: Promise<{ id: string }> }) {
   const viewer = await requireViewer(request);
   if (viewer instanceof Response) return viewer;
   await ensureScope(viewer.scope);

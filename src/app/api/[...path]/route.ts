@@ -75,8 +75,8 @@ async function handle(request: Request, context: Ctx, method: string) {
         };
     return await route(method, path, url, request, viewer);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Request failed";
-    return json({ error: message }, 500);
+    console.error(error);
+    return json({ error: "Something went wrong" }, 500);
   }
 }
 
@@ -393,10 +393,13 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "foods") return true;
   if (a === "food-library" && method === "GET") return true;
   if (a === "food-search" && method === "GET") return true;
-  if (a === "day-targets" && !b && method === "GET") return true;
+  if (a === "day-targets" && !b && (method === "GET" || method === "POST")) return true;
+  if (a === "macro-requests" && method === "GET") return true;
+  if (a === "macro-requests" && !b && method === "POST") return true;
   if (a === "water") return true;
   if (a === "nutrition-notes" && method === "GET") return true;
   if (a === "stats") return true;
+  if (a === "custom-measurements" && (method === "GET" || method === "POST")) return true;
   if (a === "photos") return true;
   if (a === "messages") return true;
   if (a === "media" && method === "POST") return true;
@@ -477,6 +480,10 @@ async function route(
   if (a === "food-search" && method === "GET") return searchExternalFoods(url);
   if (a === "day-targets" && !b && method === "GET") return getDayTargets(viewer, url);
   if (a === "day-targets" && !b && method === "POST") return saveDayTargets(viewer, body);
+  if (a === "macro-requests" && !b && method === "GET") return listMacroRequests(viewer, url);
+  if (a === "macro-requests" && !b && method === "POST") return createMacroRequest(viewer, body);
+  if (a === "macro-requests" && b && c === "approve" && method === "POST") return resolveMacroRequest(viewer, b, body, "approved");
+  if (a === "macro-requests" && b && c === "decline" && method === "POST") return resolveMacroRequest(viewer, b, body, "declined");
   if (a === "day-targets" && b === "copy" && method === "POST") return copyDayTargets(viewer, body);
   if (a === "day-targets" && b === "preset" && method === "POST") return presetDayTargets(viewer, body);
   if (a === "water" && method === "GET") return getWater(viewer, url);
@@ -486,6 +493,8 @@ async function route(
 
   if (a === "stats" && !b && method === "GET") return getStats(viewer, url);
   if (a === "stats" && !b && method === "POST") return addStat(viewer, body);
+  if (a === "custom-measurements" && !b && method === "GET") return listCustomMeasurements(viewer, url);
+  if (a === "custom-measurements" && !b && method === "POST") return addCustomMeasurement(viewer, body);
   if (a === "photos" && !b && method === "GET") return getPhotos(viewer, url);
   if (a === "photos" && !b && method === "POST") return addPhoto(viewer, body);
 
@@ -534,6 +543,17 @@ function safeVideoUrl(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+async function studioVideoId(viewer: Viewer, value: unknown): Promise<string | null | Response> {
+  const mediaId = str(value);
+  if (!mediaId) return null;
+  const media = await sqlOne<{ mime: string }>(
+    "select mime from media where id = $1 and scope = $2",
+    [mediaId, viewer.scope],
+  );
+  if (!media || !media.mime.startsWith("video/")) return badRequest("Choose a video uploaded in this studio");
+  return mediaId;
 }
 
 async function clientInScope(viewer: Viewer, clientId: string) {
@@ -714,7 +734,15 @@ async function getDashboard(viewer: Viewer) {
     });
   }
   const coaches = await sql("select * from coaches where scope = $1 order by name", [viewer.scope]);
-  return json({ today, roster, coaches });
+  const pendingMacros = await sql(
+    `select r.id, r.client_id, r.request_type, r.requested_note, r.created_at, c.name as client_name
+     from macro_approval_requests r
+     join clients c on c.id = r.client_id
+     where c.scope = $1 and r.status = 'pending'
+     order by r.created_at`,
+    [viewer.scope],
+  );
+  return json({ today, roster, coaches, pending_macros: pendingMacros });
 }
 
 async function createClient(viewer: Viewer, body: Record<string, unknown>) {
@@ -816,7 +844,8 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
        current_week = coalesce($11, current_week),
        status = coalesce(nullif($12, ''), status),
        water_target_oz = coalesce($15, water_target_oz),
-       nutrition_notes = coalesce($16, nutrition_notes)
+       nutrition_notes = coalesce($16, nutrition_notes),
+       can_edit_own_macros = coalesce($17, can_edit_own_macros)
      where id = $13 and scope = $14`,
     [
       str(body.name),
@@ -835,6 +864,7 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
       viewer.scope,
       body.water_target_oz === undefined ? null : num(body.water_target_oz),
       typeof body.nutrition_notes === "string" ? body.nutrition_notes : null,
+      typeof body.can_edit_own_macros === "boolean" ? body.can_edit_own_macros : null,
     ],
   );
   if (typeof body.email === "string") {
@@ -1360,6 +1390,8 @@ async function listExercises(viewer: Viewer, url: URL) {
 async function createExercise(viewer: Viewer, body: Record<string, unknown>) {
   const name = str(body.name);
   if (!name) return badRequest("Exercise name is required");
+  const mediaId = await studioVideoId(viewer, body.media_id);
+  if (mediaId instanceof Response) return mediaId;
   const id = randomUUID();
   await sql(
     `insert into exercises (id, scope, name, muscle_group, equipment, cues, video_url, media_id)
@@ -1372,7 +1404,7 @@ async function createExercise(viewer: Viewer, body: Record<string, unknown>) {
       str(body.equipment, "Bodyweight") || "Bodyweight",
       str(body.cues),
       safeVideoUrl(body.video_url),
-      str(body.media_id) || null,
+      mediaId,
     ],
   );
   return json(await sqlOne("select * from exercises where id = $1", [id]), 201);
@@ -1384,6 +1416,13 @@ async function updateExercise(viewer: Viewer, id: string, body: Record<string, u
     viewer.scope,
   ]);
   if (!exercise) return notFound("Exercise not found");
+  let mediaPatch = "";
+  if (body.media_id === null) mediaPatch = "none";
+  else if (str(body.media_id)) {
+    const mediaId = await studioVideoId(viewer, body.media_id);
+    if (mediaId instanceof Response) return mediaId;
+    mediaPatch = mediaId ?? "";
+  }
   await sql(
     `update exercises set
        name = coalesce(nullif($1, ''), name),
@@ -1399,7 +1438,7 @@ async function updateExercise(viewer: Viewer, id: string, body: Record<string, u
       str(body.equipment),
       typeof body.cues === "string" ? body.cues : null,
       body.video_url === null ? "__clear__" : safeVideoUrl(body.video_url) ?? "",
-      body.media_id === null ? "none" : str(body.media_id),
+      mediaPatch,
       id,
     ],
   );
@@ -1736,6 +1775,13 @@ async function getNutrition(viewer: Viewer, url: URL) {
   );
   const dayTarget = await dayTargetFor(clientId, day);
   const trainingWeekdays = await trainingWeekdaysForClient(clientId);
+  const pendingMacro = await sqlOne(
+    `select id, request_type, requested_note, requested_targets_json, status, created_at
+     from macro_approval_requests
+     where client_id = $1 and status = 'pending'
+     order by created_at desc limit 1`,
+    [clientId],
+  );
   return json({
     client,
     day,
@@ -1747,6 +1793,7 @@ async function getNutrition(viewer: Viewer, url: URL) {
     frequent,
     water_oz: Number((water as { ounces?: number } | null)?.ounces ?? 0),
     day_note: (dayNote as { body?: string } | null)?.body ?? "",
+    pending_macro_request: pendingMacro,
   });
 }
 
@@ -1846,6 +1893,15 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
   const clientId = str(body.client_id);
   const client = await clientInScope(viewer, clientId);
   if (!client) return notFound("Client not found");
+  if (viewer.kind === "client") {
+    const allowed = await sqlOne<{ can_edit_own_macros: boolean }>(
+      "select can_edit_own_macros from clients where id = $1",
+      [clientId],
+    );
+    if (!allowed?.can_edit_own_macros) {
+      return json({ error: "Your trainer needs to approve macro edits first" }, 403);
+    }
+  }
   const days = Array.isArray(body.days) ? body.days : [];
   for (const raw of days) {
     if (!raw || typeof raw !== "object") continue;
@@ -1874,6 +1930,153 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     );
   }
   return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
+}
+
+async function listMacroRequests(viewer: Viewer, url: URL) {
+  if (viewer.kind === "client") {
+    const clientId = viewer.clientId;
+    if (!clientId) return badRequest("Choose a client");
+    return json(
+      await sql(
+        `select * from macro_approval_requests where client_id = $1 order by created_at desc`,
+        [clientId],
+      ),
+    );
+  }
+  const clientId = url.searchParams.get("clientId");
+  if (clientId) {
+    const client = await clientInScope(viewer, clientId);
+    if (!client) return notFound("Client not found");
+    return json(
+      await sql(
+        `select * from macro_approval_requests where client_id = $1 order by created_at desc`,
+        [clientId],
+      ),
+    );
+  }
+  return json(
+    await sql(
+      `select r.*, c.name as client_name
+       from macro_approval_requests r
+       join clients c on c.id = r.client_id
+       where c.scope = $1
+       order by r.created_at desc`,
+      [viewer.scope],
+    ),
+  );
+}
+
+async function createMacroRequest(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = viewer.kind === "client" ? viewer.clientId ?? "" : str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  if (viewer.kind !== "client") return json({ error: "Only the client can send a macro request" }, 403);
+  const requestType = str(body.request_type) === "targets" ? "targets" : "permission";
+  const note = str(body.requested_note);
+  const targets = body.requested_targets_json ?? body.targets ?? null;
+  if (requestType === "permission" && !note) return badRequest("Add a note for your trainer");
+  if (requestType === "targets" && (!targets || typeof targets !== "object")) {
+    return badRequest("Add the macros you want to use");
+  }
+  const pending = await sqlOne(
+    "select id from macro_approval_requests where client_id = $1 and status = 'pending' limit 1",
+    [clientId],
+  );
+  if (pending) return badRequest("A macro request is already waiting for your trainer");
+  await sql(
+    `insert into macro_approval_requests (id, client_id, status, requested_note, requested_targets_json, request_type)
+     values ($1,$2,'pending',$3,$4::jsonb,$5)`,
+    [randomUUID(), clientId, note, targets ? JSON.stringify(targets) : null, requestType],
+  );
+  return json({ ok: true }, 201);
+}
+
+async function resolveMacroRequest(
+  viewer: Viewer,
+  id: string,
+  body: Record<string, unknown>,
+  status: "approved" | "declined",
+) {
+  if (viewer.kind === "client") return json({ error: "Coach access required" }, 403);
+  const row = await sqlOne<{
+    id: string;
+    client_id: string;
+    status: string;
+    request_type: string;
+    requested_targets_json: unknown;
+  }>(
+    `select r.id, r.client_id, r.status, r.request_type, r.requested_targets_json
+     from macro_approval_requests r
+     join clients c on c.id = r.client_id
+     where r.id = $1 and c.scope = $2`,
+    [id, viewer.scope],
+  );
+  if (!row) return notFound("Request not found");
+  if (row.status !== "pending") return badRequest("This request is already resolved");
+  await sql(
+    `update macro_approval_requests
+     set status = $1, resolved_at = now(), resolved_by_trainer_id = $2
+     where id = $3`,
+    [status, viewer.sub, id],
+  );
+  if (status === "approved") {
+    if (body.allow_edit === true || row.request_type === "permission") {
+      await sql("update clients set can_edit_own_macros = true where id = $1", [row.client_id]);
+    }
+    const targets = row.requested_targets_json;
+    if (row.request_type === "targets" && targets && typeof targets === "object") {
+      await applyMacroTargets(row.client_id, targets as Record<string, unknown>);
+    }
+  }
+  return json({ ok: true });
+}
+
+async function applyMacroTargets(clientId: string, targets: Record<string, unknown>) {
+  const days = Array.isArray(targets.days) ? targets.days : null;
+  if (days) {
+    for (const raw of days) {
+      if (!raw || typeof raw !== "object") continue;
+      const day = raw as Record<string, unknown>;
+      const weekday = num(day.weekday);
+      if (weekday < 1 || weekday > 7) continue;
+      await sql(
+        `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)
+         on conflict (client_id, weekday) do update set
+           day_type = excluded.day_type,
+           calorie_target = excluded.calorie_target,
+           protein_target = excluded.protein_target,
+           carb_target = excluded.carb_target,
+           fat_target = excluded.fat_target`,
+        [
+          randomUUID(),
+          clientId,
+          weekday,
+          str(day.day_type, "Custom") || "Custom",
+          num(day.calorie_target, 1800),
+          num(day.protein_target, 120),
+          num(day.carb_target, 160),
+          num(day.fat_target, 55),
+        ],
+      );
+    }
+    return;
+  }
+  await sql(
+    `update clients set
+       calorie_target = coalesce($1, calorie_target),
+       protein_target = coalesce($2, protein_target),
+       carb_target = coalesce($3, carb_target),
+       fat_target = coalesce($4, fat_target)
+     where id = $5`,
+    [
+      targets.calorie_target === undefined ? null : num(targets.calorie_target),
+      targets.protein_target === undefined ? null : num(targets.protein_target),
+      targets.carb_target === undefined ? null : num(targets.carb_target),
+      targets.fat_target === undefined ? null : num(targets.fat_target),
+      clientId,
+    ],
+  );
 }
 
 async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
@@ -2160,6 +2363,38 @@ async function saveFood(viewer: Viewer, body: Record<string, unknown>) {
   return json({ ok: true });
 }
 
+async function listCustomMeasurements(viewer: Viewer, url: URL) {
+  if (viewer.kind !== "client" || !viewer.clientId) {
+    return json({ error: "Client access required" }, 403);
+  }
+  const rows = await sql<Record<string, unknown>>(
+    `select id, name, unit, value, logged_on
+     from client_custom_measurements
+     where client_id = $1
+     order by logged_on, name`,
+    [viewer.clientId],
+  );
+  void url;
+  return json(rows.map((row) => ({ ...row, logged_on: dateOnly(row.logged_on) })));
+}
+
+async function addCustomMeasurement(viewer: Viewer, body: Record<string, unknown>) {
+  if (viewer.kind !== "client" || !viewer.clientId) {
+    return json({ error: "Client access required" }, 403);
+  }
+  const name = str(body.name).trim();
+  const unit = str(body.unit).trim();
+  const value = optionalNum(body.value);
+  if (!name) return badRequest("Measurement name is required");
+  if (value === null) return badRequest("Measurement value is required");
+  await sql(
+    `insert into client_custom_measurements (id, client_id, name, unit, value, logged_on)
+     values ($1,$2,$3,$4,$5,$6::date)`,
+    [randomUUID(), viewer.clientId, name.slice(0, 80), unit.slice(0, 24), value, str(body.logged_on) || studioToday()],
+  );
+  return json({ ok: true }, 201);
+}
+
 async function getStats(viewer: Viewer, url: URL) {
   const clientId = await resolveClientId(viewer, url);
   if (!clientId) return badRequest("Choose a client");
@@ -2178,6 +2413,12 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
   const weight = optionalNum(body.weight);
   const bodyFat = optionalNum(body.body_fat_pct);
   const muscle = optionalNum(body.skeletal_muscle_mass);
+  const chest = optionalNum(body.chest_in);
+  const waist = optionalNum(body.waist_in);
+  const belly = optionalNum(body.belly_button_in);
+  const underBelly = optionalNum(body.under_belly_button_in);
+  const hips = optionalNum(body.hips_in);
+  const thigh = optionalNum(body.upper_thigh_in);
   const existing = await sqlOne<{ id: string }>(
     "select id from body_stats where client_id = $1 and logged_on = $2::date order by id desc limit 1",
     [clientId, day],
@@ -2188,9 +2429,15 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
          weight = coalesce($1, weight),
          body_fat_pct = coalesce($2, body_fat_pct),
          skeletal_muscle_mass = coalesce($3, skeletal_muscle_mass),
-         notes = case when $4 = '' then notes else $4 end
-       where id = $5`,
-      [weight, bodyFat, muscle, str(body.notes), existing.id],
+         notes = case when $4 = '' then notes else $4 end,
+         chest_in = coalesce($5, chest_in),
+         waist_in = coalesce($6, waist_in),
+         belly_button_in = coalesce($7, belly_button_in),
+         under_belly_button_in = coalesce($8, under_belly_button_in),
+         hips_in = coalesce($9, hips_in),
+         upper_thigh_in = coalesce($10, upper_thigh_in)
+       where id = $11`,
+      [weight, bodyFat, muscle, str(body.notes), chest, waist, belly, underBelly, hips, thigh, existing.id],
     );
     await sql(
       "delete from body_stats where client_id = $1 and logged_on = $2::date and id <> $3",
@@ -2198,9 +2445,11 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
     );
   } else {
     await sql(
-      `insert into body_stats (id, client_id, logged_on, weight, body_fat_pct, skeletal_muscle_mass, notes)
-       values ($1,$2,$3,$4,$5,$6,$7)`,
-      [randomUUID(), clientId, day, weight, bodyFat, muscle, str(body.notes)],
+      `insert into body_stats (
+         id, client_id, logged_on, weight, body_fat_pct, skeletal_muscle_mass, notes,
+         chest_in, waist_in, belly_button_in, under_belly_button_in, hips_in, upper_thigh_in
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [randomUUID(), clientId, day, weight, bodyFat, muscle, str(body.notes), chest, waist, belly, underBelly, hips, thigh],
     );
   }
   return json({ ok: true });
