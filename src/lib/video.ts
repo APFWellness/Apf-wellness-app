@@ -7,7 +7,8 @@ export function demoVideo(videoUrl: string | null | undefined, mediaId: string |
   if (videoUrl) {
     const embed = embedUrl(videoUrl);
     if (embed) return embed;
-    if (/^https?:\/\//i.test(videoUrl)) return { kind: "file", src: videoUrl, thumb: null };
+    if (/^https:\/\//i.test(videoUrl)) return { kind: "file", src: videoUrl, thumb: null };
+    if (/^http:\/\//i.test(videoUrl)) return { kind: "file", src: videoUrl.replace(/^http:\/\//i, "https://"), thumb: null };
   }
   if (mediaId) return { kind: "file", src: `/api/media/${mediaId}`, thumb: null };
   return { kind: "none", src: "", thumb: null };

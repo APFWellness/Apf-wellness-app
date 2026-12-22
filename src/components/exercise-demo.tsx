@@ -9,14 +9,16 @@ export function ExerciseDemo({
   mediaId,
   trainer,
   onAdd,
+  initiallyOpen = false,
 }: {
   name: string;
   videoUrl: string | null;
   mediaId: string | null;
   trainer?: boolean;
   onAdd?: () => void;
+  initiallyOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const demo = demoVideo(videoUrl, mediaId);
   if (demo.kind === "none") {
     if (!trainer) return null;
@@ -39,7 +41,7 @@ export function ExerciseDemo({
         onClick={() => setOpen((value) => !value)}
       >
         {demo.thumb ? (
-          <img src={demo.thumb} alt="" className="h-16 w-24 object-cover" />
+          <img src={demo.thumb} alt="" loading="lazy" decoding="async" className="h-16 w-24 object-cover" />
         ) : (
           <span className="flex h-16 w-24 items-center justify-center bg-black text-xs uppercase tracking-[0.14em] text-blush">Demo</span>
         )}
@@ -48,9 +50,16 @@ export function ExerciseDemo({
       {open && (
         <div className="overflow-hidden rounded-2xl bg-black">
           {demo.kind === "file" ? (
-            <video className="aspect-video w-full" controls src={demo.src} />
+            <video className="aspect-video w-full" controls playsInline preload="metadata" src={demo.src} />
           ) : (
-            <iframe className="aspect-video w-full" src={demo.src} title={`${name} demo`} allowFullScreen />
+            <iframe
+              className="aspect-video w-full"
+              src={demo.src}
+              title={`${name} demo`}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
           )}
         </div>
       )}

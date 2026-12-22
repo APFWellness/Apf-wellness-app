@@ -69,6 +69,7 @@ export default function ProgramBuilderPage() {
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [clientId, setClientId] = useState("");
   const [exerciseId, setExerciseId] = useState("");
+  const [libraryQuery, setLibraryQuery] = useState("");
   const [workoutName, setWorkoutName] = useState("");
   const [phaseName, setPhaseName] = useState("");
   const [phaseWeeks, setPhaseWeeks] = useState(4);
@@ -368,11 +369,19 @@ export default function ProgramBuilderPage() {
           ))}
 
           <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              className="field"
+              placeholder="Find exercise"
+              value={libraryQuery}
+              onChange={(e) => setLibraryQuery(e.target.value)}
+            />
             <select className="field" value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
               <option value="">Add from library</option>
-              {library.map((exercise) => (
-                <option key={exercise.id} value={exercise.id}>{exercise.name}</option>
-              ))}
+              {library
+                .filter((exercise) => exercise.name.toLowerCase().includes(libraryQuery.trim().toLowerCase()))
+                .map((exercise) => (
+                  <option key={exercise.id} value={exercise.id}>{exercise.name}</option>
+                ))}
             </select>
             <button
               className="btn btn-primary"

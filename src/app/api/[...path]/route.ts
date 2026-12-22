@@ -1384,7 +1384,11 @@ async function listExercises(viewer: Viewer, url: URL) {
     params.push(`%${muscle}%`);
     where += ` and muscle_group ilike $${params.length}`;
   }
-  return json(await sql(`select * from exercises where ${where} order by name`, params));
+  return json(await sql(
+    `select id, name, muscle_group, equipment, cues, video_url, media_id
+     from exercises where ${where} order by name`,
+    params,
+  ));
 }
 
 async function createExercise(viewer: Viewer, body: Record<string, unknown>) {
