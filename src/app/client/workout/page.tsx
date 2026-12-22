@@ -6,16 +6,23 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { formatRest, playRestChime, RestTimer } from "@/components/rest-timer";
+import { SubstituteExerciseModal } from "@/components/substitute-exercise-modal";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
+import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
 import { groupLabel, groupedRuns } from "@/lib/supersets";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type Move = {
   id: string;
-  exercise_id: string;
+  exercise_id: string | null;
   exercise_name: string;
+  original_exercise_id?: string | null;
+  original_exercise_name?: string;
+  substituted_from_exercise_name?: string | null;
+  substituted?: boolean;
+  muscle_group?: string;
   cues: string;
   video_url: string | null;
   media_id: string | null;
@@ -25,6 +32,7 @@ type Move = {
   rest_label?: string;
   sets_label?: string;
   group_tag: string | null;
+  last_time?: LastTime | null;
 };
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: number | null; reps: number | null; completed: boolean };
 type SessionPayload = {
@@ -33,7 +41,14 @@ type SessionPayload = {
   logs: Log[];
   previousLogs: Log[];
 };
-type HistoryRow = { id: string; workout_id: string; workout_name: string; status: string; started_at: string };
+type HistoryRow = {
+  id: string;
+  workout_id: string;
+  workout_name: string;
+  status: string;
+  started_at: string;
+  substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
+};
 type PhaseWorkout = {
   id: string;
   name: string;
@@ -41,6 +56,7 @@ type PhaseWorkout = {
   weekday: number;
   exercise_count: number;
   session_status: string | null;
+  session_id: string | null;
 };
 type WorkoutListPayload = {
   program_name: string | null;
@@ -121,10 +137,22 @@ function WorkoutList() {
             </div>
             <Link
               className="btn btn-blush w-full"
-              href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
+              href={
+                workout.session_status === "completed" && workout.session_id
+                  ? `/client/workout?workoutId=${workout.id}&sessionId=${workout.session_id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`
+                  : `/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`
+              }
             >
               {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Start Workout"}
             </Link>
+            {workout.session_status === "completed" ? (
+              <Link
+                className="btn btn-ghost w-full"
+                href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
+              >
+                Start again
+              </Link>
+            ) : null}
           </article>
         ))}
       </div>
@@ -140,6 +168,11 @@ function WorkoutList() {
             <div>
               <p className="font-bold">{session.workout_name}</p>
               <p className="text-sm text-muted">{new Date(session.started_at).toLocaleString()}</p>
+              {(session.substitutions ?? []).map((swap) => (
+                <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">
+                  {swap.substitute_exercise_name} (Substituted for {swap.original_exercise_name})
+                </p>
+              ))}
             </div>
             <span className="chip bg-cream">{session.status === "completed" ? "Completed" : "In progress"}</span>
           </Link>
@@ -177,6 +210,8 @@ function WorkoutPlayer({
   const [error, setError] = useState("");
   const [notes, setNotes] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [substituteMove, setSubstituteMove] = useState<Move | null>(null);
+  const canSubstitute = me?.viewer.kind === "client";
 
   useEffect(() => {
     if (!activeClientId) return;
@@ -287,6 +322,25 @@ function WorkoutPlayer({
     router.push(returnTo);
   }
 
+  async function substitute(choice: { exercise_id?: string; custom_name?: string }) {
+    if (!payload || !substituteMove) return;
+    const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/substitute`, {
+      method: "POST",
+      body: JSON.stringify({ workout_exercise_id: substituteMove.id, ...choice }),
+    });
+    setPayload(next);
+    setSubstituteMove(null);
+  }
+
+  async function revert(move: Move) {
+    if (!payload) return;
+    const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/revert-substitute`, {
+      method: "POST",
+      body: JSON.stringify({ workout_exercise_id: move.id }),
+    });
+    setPayload(next);
+  }
+
   async function toggleSet(move: Move, setNumber: number, completed: boolean) {
     if (!payload) return;
     const key = `${move.id}-${setNumber}`;
@@ -353,16 +407,27 @@ function WorkoutPlayer({
             const loggedCount = payload.logs.filter((log) => log.workout_exercise_id === move.id && log.completed).length;
             const setCount = Math.max(move.sets, extraSets[move.id] ?? 0, ...payload.logs.filter((log) => log.workout_exercise_id === move.id).map((log) => log.set_number), 0);
             const open = openId === move.id;
-            const previous = payload.previousLogs.filter(
-              (log) => log.workout_exercise_id === move.id || log.exercise_id === move.exercise_id,
-            );
+            const lastTime = move.last_time ?? null;
             return (
               <section key={move.id} className="card space-y-3 p-4">
                 <div>
                   <h2 className="display text-3xl">{move.exercise_name}</h2>
+                  {move.substituted_from_exercise_name ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
+                      {canSubstitute ? (
+                        <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
+                          Revert
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <p className="text-sm text-muted">
                     {move.reps}
                     {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
+                  </p>
+                  <p className="mt-1 text-sm font-bold">
+                    {lastTime ? formatLastTimeSummary(lastTime) : "Last time: no previous log for this exercise."}
                   </p>
                   {move.rest_seconds > 0 ? (
                     <button
@@ -376,6 +441,11 @@ function WorkoutPlayer({
                     <p className="mt-2 text-sm font-bold text-muted">No rest</p>
                   )}
                 </div>
+                {canSubstitute ? (
+                  <button className="btn btn-ghost w-full" type="button" onClick={() => setSubstituteMove(move)}>
+                    Substitute
+                  </button>
+                ) : null}
                 <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
                 {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
                 <button
@@ -388,12 +458,9 @@ function WorkoutPlayer({
                 </button>
                 {open && (
                   <div className="space-y-3">
-                    <p className="text-sm text-muted">
-                      Previous: {previous.length ? previous.map((log) => `${log.weight ?? "—"} lb × ${log.reps ?? "—"}`).join(" · ") : "No previous session for this exercise."}
-                    </p>
                     {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => {
                       const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
-                      const prior = previous.find((log) => log.set_number === setNumber);
+                      const prior = lastTime?.sets.find((log) => log.set_number === setNumber);
                       const key = `${move.id}-${setNumber}`;
                       const draft = drafts[key] ?? {
                         weight: logged?.weight?.toString() ?? "",
@@ -401,8 +468,11 @@ function WorkoutPlayer({
                       };
                       return (
                         <div key={setNumber} className="space-y-1">
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[48px_1fr_1fr_auto] sm:items-center">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[48px_72px_1fr_1fr_auto] sm:items-center">
                             <span className="font-bold">Set {setNumber}</span>
+                            <span className="text-xs font-bold text-muted">
+                              Last {prior ? formatLastSet(prior) : "—"}
+                            </span>
                             <input
                               className="field"
                               inputMode="decimal"
@@ -431,9 +501,6 @@ function WorkoutPlayer({
                               {logged?.completed ? "Saved" : "Log"}
                             </button>
                           </div>
-                          {prior && (
-                            <p className="text-xs text-muted sm:pl-12">Last time: {prior.weight ?? "—"} lb × {prior.reps ?? "—"}</p>
-                          )}
                         </div>
                       );
                     })}
@@ -465,6 +532,15 @@ function WorkoutPlayer({
           Discard Workout
         </button>
       ) : null}
+      {substituteMove && (
+        <SubstituteExerciseModal
+          currentName={substituteMove.exercise_name}
+          muscleGroup={substituteMove.muscle_group ?? ""}
+          currentExerciseId={substituteMove.exercise_id}
+          onClose={() => setSubstituteMove(null)}
+          onPick={substitute}
+        />
+      )}
       {confirmDiscard && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
           <div className="card w-full max-w-md space-y-3 p-4">

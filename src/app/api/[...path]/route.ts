@@ -9,6 +9,7 @@ import { CARDIO_ACTIVITIES } from "@/lib/cardio";
 import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSeeClient } from "@/lib/client-access";
 import { habitOccursOn } from "@/lib/habits";
 import { checkInInstancesOn, type CheckInException, type CheckInSeries } from "@/lib/check-ins";
+import { lastTimesForMoves } from "@/lib/lift-history-query";
 import { normalizeMeal } from "@/lib/meals";
 import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
@@ -481,6 +482,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "check-ins" && (method === "GET" || method === "POST" || method === "PATCH" || method === "DELETE")) return true;
   if (a === "check-in-submissions" && (method === "GET" || method === "POST")) return true;
   if (a === "sessions") return true;
+  if (a === "exercises" && method === "GET") return true;
   if (a === "nutrition") return true;
   if (a === "foods") return true;
   if (a === "profile" && (method === "GET" || method === "PATCH")) return true;
@@ -583,6 +585,8 @@ async function route(
   if (a === "sessions" && b && !c && method === "DELETE") return discardSession(viewer, b);
   if (a === "sessions" && b && c === "sets" && method === "POST") return logSet(viewer, b, body);
   if (a === "sessions" && b && c === "complete" && method === "POST") return completeSession(viewer, b);
+  if (a === "sessions" && b && c === "substitute" && method === "POST") return substituteSessionExercise(viewer, b, body);
+  if (a === "sessions" && b && c === "revert-substitute" && method === "POST") return revertSessionExercise(viewer, b, body);
 
   if (a === "nutrition" && b === "foods" && c === "import-url" && method === "POST") return importNutritionFoodUrl(viewer, body);
   if (a === "profile" && !b && method === "GET") return getProfile(viewer, url);
@@ -1037,7 +1041,7 @@ async function getClient(viewer: Viewer, clientId: string) {
     [clientId, viewer.scope],
   );
   if (!client) return notFound("Client not found");
-  const sessions = await sql(
+  const sessions = await sql<Record<string, unknown>>(
     `select s.*, w.name as workout_name, w.week_number, w.day_number, s.workout_id
      from workout_sessions s
      join workouts w on w.id = s.workout_id
@@ -1046,7 +1050,7 @@ async function getClient(viewer: Viewer, clientId: string) {
      limit 12`,
     [clientId],
   );
-  return json({ client, sessions });
+  return json({ client, sessions: await withSessionSubstitutions(sessions) });
 }
 
 async function updateClient(viewer: Viewer, clientId: string, body: Record<string, unknown>) {
@@ -1767,7 +1771,12 @@ async function getClientWorkouts(viewer: Viewer, url: URL) {
               select s.status from workout_sessions s
               where s.client_id = $3 and s.workout_id = w.id
               order by s.started_at desc limit 1
-            ) as session_status
+            ) as session_status,
+            (
+              select s.id from workout_sessions s
+              where s.client_id = $3 and s.workout_id = w.id
+              order by s.started_at desc limit 1
+            ) as session_id
      from workouts w
      where w.program_id = $1
        and w.week_number = $2
@@ -2310,6 +2319,8 @@ async function getProgression(viewer: Viewer, workoutId: string) {
 async function listExercises(viewer: Viewer, url: URL) {
   const q = url.searchParams.get("q")?.trim() ?? "";
   const muscle = url.searchParams.get("muscle")?.trim() ?? "";
+  const limitRaw = Number(url.searchParams.get("limit") || 0);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(80, Math.round(limitRaw)) : 0;
   const params: unknown[] = [viewer.scope];
   let where = "scope = $1";
   if (q) {
@@ -2320,9 +2331,10 @@ async function listExercises(viewer: Viewer, url: URL) {
     params.push(`%${muscle}%`);
     where += ` and muscle_group ilike $${params.length}`;
   }
+  if (limit) params.push(limit);
   return json(await sql(
     `select id, name, muscle_group, equipment, cues, video_url, media_id
-     from exercises where ${where} order by name`,
+     from exercises where ${where} order by name${limit ? ` limit $${params.length}` : ""}`,
     params,
   ));
 }
@@ -2903,7 +2915,7 @@ async function listSessions(viewer: Viewer, url: URL) {
      limit 30`,
     [clientId],
   );
-  return json(rows);
+  return json(await withSessionSubstitutions(rows));
 }
 
 async function startSession(viewer: Viewer, body: Record<string, unknown>) {
@@ -2916,8 +2928,8 @@ async function startSession(viewer: Viewer, body: Record<string, unknown>) {
   if (String(workout.program_id) !== String(client.program_id ?? "")) return notFound("Workout not found");
   const existing = await sqlOne<Record<string, unknown>>(
     `select * from workout_sessions
-     where client_id = $1 and workout_id = $2
-     order by case when status = 'in_progress' then 0 else 1 end, started_at desc
+     where client_id = $1 and workout_id = $2 and status = 'in_progress'
+     order by started_at desc
      limit 1`,
     [clientId, workoutId],
   );
@@ -2944,7 +2956,7 @@ async function getSession(viewer: Viewer, sessionId: string) {
     return json({ error: "You can only open your own workout logs" }, 403);
   }
   if (viewer.kind === "trainer") await clientInScope(viewer, String(session.client_id));
-  const exercises = await sql<Record<string, unknown>>(
+  const programmed = await sql<Record<string, unknown>>(
     `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
      from workout_exercises we
      join exercises e on e.id = we.exercise_id
@@ -2952,47 +2964,210 @@ async function getSession(viewer: Viewer, sessionId: string) {
      order by we.sort_order`,
     [session.workout_id],
   );
+  const substitutions = await sql<Record<string, unknown>>(
+    `select sub.*, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+     from session_exercise_substitutions sub
+     left join exercises e on e.id = sub.substitute_exercise_id
+     where sub.session_id = $1`,
+    [sessionId],
+  );
+  const byMove = new Map(substitutions.map((row) => [String(row.workout_exercise_id), row]));
+  const exercises: Record<string, unknown>[] = programmed.map((move) => {
+    const swap = byMove.get(String(move.id));
+    if (!swap) {
+      return {
+        ...move,
+        original_exercise_id: move.exercise_id,
+        original_exercise_name: move.exercise_name,
+        substituted_from_exercise_name: null,
+        substituted: false,
+      };
+    }
+    const library = Boolean(swap.substitute_exercise_id);
+    return {
+      ...move,
+      original_exercise_id: move.exercise_id,
+      original_exercise_name: swap.original_exercise_name || move.exercise_name,
+      exercise_id: swap.substitute_exercise_id ?? null,
+      exercise_name: swap.substitute_exercise_name,
+      muscle_group: library ? swap.muscle_group : move.muscle_group,
+      equipment: library ? swap.equipment : "",
+      cues: library ? swap.cues : "",
+      video_url: library ? swap.video_url : null,
+      media_id: library ? swap.media_id : null,
+      substituted_from_exercise_name: swap.original_exercise_name || move.exercise_name,
+      substituted: true,
+    };
+  });
   const logs = await sql(
     "select * from set_logs where session_id = $1 order by set_number",
     [sessionId],
   );
-  const previous = await sqlOne<Record<string, unknown>>(
-    `select id from workout_sessions
-     where client_id = $1 and workout_id = $2 and status = 'completed' and id <> $3
-     order by completed_at desc nulls last limit 1`,
-    [session.client_id, session.workout_id, sessionId],
+  const lastTimes = await lastTimesForMoves(
+    String(session.client_id),
+    sessionId,
+    String(session.workout_id),
+    exercises.map((move) => ({
+      exercise_id: move.exercise_id ? String(move.exercise_id) : null,
+      exercise_name: String(move.exercise_name),
+    })),
   );
-  let previousLogs: unknown[] = [];
-  if (previous) {
-    previousLogs = await sql("select * from set_logs where session_id = $1", [previous.id]);
-  } else {
-    const priorWorkout = await sqlOne<Record<string, unknown>>(
-      `select w.id from workouts w
-       join workout_sessions s on s.workout_id = w.id
-       where s.client_id = $1 and s.status = 'completed' and w.day_number = $2 and w.program_id = (
-         select program_id from workouts where id = $3
-       )
-       order by s.completed_at desc nulls last limit 1`,
-      [session.client_id, session.day_number, session.workout_id],
-    );
-    if (priorWorkout) {
-      const priorSession = await sqlOne<{ id: string }>(
-        `select id from workout_sessions where client_id = $1 and workout_id = $2 and status = 'completed'
-         order by completed_at desc limit 1`,
-        [session.client_id, priorWorkout.id],
-      );
-      if (priorSession) {
-        previousLogs = await sql(
-          `select sl.*, we.exercise_id
-           from set_logs sl
-           join workout_exercises we on we.id = sl.workout_exercise_id
-           where sl.session_id = $1`,
-          [priorSession.id],
-        );
-      }
-    }
+  const withHistory: Record<string, unknown>[] = exercises.map((move, index) => ({ ...move, last_time: lastTimes[index] }));
+  const previousLogs = withHistory.flatMap((move) =>
+    (((move.last_time as { sets?: { set_number: number; weight: number | null; reps: number | null }[] } | null)?.sets) ?? []).map((set) => ({
+      workout_exercise_id: move.id,
+      exercise_id: move.exercise_id,
+      set_number: set.set_number,
+      weight: set.weight,
+      reps: set.reps,
+      completed: true,
+    })),
+  );
+  return json({ session, exercises: withHistory, logs, previousLogs });
+}
+
+async function withSessionSubstitutions(sessions: Record<string, unknown>[]) {
+  if (!sessions.length) return sessions;
+  const ids = sessions.map((session) => String(session.id));
+  const rows = await sql<{
+    session_id: string;
+    substitute_exercise_name: string;
+    original_exercise_name: string;
+  }>(
+    `select session_id, substitute_exercise_name, original_exercise_name
+     from session_exercise_substitutions
+     where session_id = any($1::uuid[])
+     order by created_at`,
+    [ids],
+  );
+  const grouped = new Map<string, { substitute_exercise_name: string; original_exercise_name: string }[]>();
+  for (const row of rows) {
+    const list = grouped.get(row.session_id) ?? [];
+    list.push({
+      substitute_exercise_name: row.substitute_exercise_name,
+      original_exercise_name: row.original_exercise_name,
+    });
+    grouped.set(row.session_id, list);
   }
-  return json({ session, exercises, logs, previousLogs });
+  return sessions.map((session) => ({
+    ...session,
+    substitutions: grouped.get(String(session.id)) ?? [],
+  }));
+}
+
+async function requireOwnSession(viewer: Viewer, sessionId: string) {
+  const session = await sessionInScope(viewer, sessionId);
+  if (!session) return { error: notFound("Session not found") };
+  if (viewer.kind !== "client" || viewer.clientId !== session.client_id) {
+    return { error: json({ error: "You can only substitute exercises in your own workout sessions" }, 403) };
+  }
+  const full = await sqlOne<{ id: string; client_id: string; workout_id: string }>(
+    "select id, client_id, workout_id from workout_sessions where id = $1",
+    [sessionId],
+  );
+  if (!full) return { error: notFound("Session not found") };
+  return { session: full };
+}
+
+async function stampSetSubstitutions(sessionId: string, workoutExerciseId: string) {
+  const swap = await sqlOne<{
+    original_exercise_name: string;
+    substitute_exercise_id: string | null;
+    substitute_exercise_name: string;
+  }>(
+    `select original_exercise_name, substitute_exercise_id, substitute_exercise_name
+     from session_exercise_substitutions
+     where session_id = $1 and workout_exercise_id = $2`,
+    [sessionId, workoutExerciseId],
+  );
+  await sql(
+    `update set_logs
+     set substituted_from_exercise_name = $3,
+         substitute_exercise_id = $4,
+         substitute_exercise_name = $5
+     where session_id = $1 and workout_exercise_id = $2`,
+    [
+      sessionId,
+      workoutExerciseId,
+      swap?.original_exercise_name ?? null,
+      swap?.substitute_exercise_id ?? null,
+      swap?.substitute_exercise_name ?? null,
+    ],
+  );
+}
+
+async function substituteSessionExercise(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
+  const owned = await requireOwnSession(viewer, sessionId);
+  if ("error" in owned && owned.error) return owned.error;
+  const session = owned.session!;
+  const workoutExerciseId = str(body.workout_exercise_id);
+  if (!workoutExerciseId) return badRequest("Choose an exercise to substitute");
+  const move = await sqlOne<{ id: string; exercise_id: string; exercise_name: string }>(
+    `select we.id, we.exercise_id, e.name as exercise_name
+     from workout_exercises we
+     join exercises e on e.id = we.exercise_id
+     where we.id = $1 and we.workout_id = $2`,
+    [workoutExerciseId, session.workout_id],
+  );
+  if (!move) return notFound("Exercise not found in this workout");
+
+  const customName = str(body.custom_name).slice(0, 120);
+  const exerciseId = str(body.exercise_id);
+  let substituteId: string | null = null;
+  let substituteName = customName;
+  if (exerciseId) {
+    const exercise = await sqlOne<{ id: string; name: string }>(
+      "select id, name from exercises where id = $1 and scope = $2",
+      [exerciseId, viewer.scope],
+    );
+    if (!exercise) return notFound("Exercise not found");
+    substituteId = exercise.id;
+    substituteName = exercise.name;
+  }
+  if (!substituteName) return badRequest("Pick a substitute exercise or enter a custom name");
+  if (substituteId === move.exercise_id || substituteName.toLowerCase() === move.exercise_name.toLowerCase()) {
+    await sql(
+      "delete from session_exercise_substitutions where session_id = $1 and workout_exercise_id = $2",
+      [sessionId, workoutExerciseId],
+    );
+    await stampSetSubstitutions(sessionId, workoutExerciseId);
+    return getSession(viewer, sessionId);
+  }
+
+  await sql(
+    `insert into session_exercise_substitutions (
+        id, session_id, workout_exercise_id, original_exercise_id, original_exercise_name,
+        substitute_exercise_id, substitute_exercise_name
+     ) values ($1,$2,$3,$4,$5,$6,$7)
+     on conflict (session_id, workout_exercise_id)
+     do update set
+       substitute_exercise_id = excluded.substitute_exercise_id,
+       substitute_exercise_name = excluded.substitute_exercise_name`,
+    [
+      randomUUID(),
+      sessionId,
+      workoutExerciseId,
+      move.exercise_id,
+      move.exercise_name,
+      substituteId,
+      substituteName,
+    ],
+  );
+  await stampSetSubstitutions(sessionId, workoutExerciseId);
+  return getSession(viewer, sessionId);
+}
+
+async function revertSessionExercise(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
+  const owned = await requireOwnSession(viewer, sessionId);
+  if ("error" in owned && owned.error) return owned.error;
+  const workoutExerciseId = str(body.workout_exercise_id);
+  if (!workoutExerciseId) return badRequest("Choose an exercise to revert");
+  await sql(
+    "delete from session_exercise_substitutions where session_id = $1 and workout_exercise_id = $2",
+    [sessionId, workoutExerciseId],
+  );
+  await stampSetSubstitutions(sessionId, workoutExerciseId);
+  return getSession(viewer, sessionId);
 }
 
 async function logSet(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
@@ -3004,11 +3179,37 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
   const workoutExerciseId = str(body.workout_exercise_id);
   const setNumber = num(body.set_number);
   if (!workoutExerciseId || setNumber < 1) return badRequest("Set details are required");
+  const belongs = await sqlOne<{ id: string }>(
+    `select we.id from workout_exercises we
+     join workout_sessions s on s.workout_id = we.workout_id
+     where we.id = $1 and s.id = $2`,
+    [workoutExerciseId, sessionId],
+  );
+  if (!belongs) return notFound("Exercise not found in this workout");
+  const swap = await sqlOne<{
+    original_exercise_name: string;
+    substitute_exercise_id: string | null;
+    substitute_exercise_name: string;
+  }>(
+    `select original_exercise_name, substitute_exercise_id, substitute_exercise_name
+     from session_exercise_substitutions
+     where session_id = $1 and workout_exercise_id = $2`,
+    [sessionId, workoutExerciseId],
+  );
   await sql(
-    `insert into set_logs (id, session_id, workout_exercise_id, set_number, weight, reps, completed)
-     values ($1,$2,$3,$4,$5,$6,$7)
+    `insert into set_logs (
+        id, session_id, workout_exercise_id, set_number, weight, reps, completed,
+        substituted_from_exercise_name, substitute_exercise_id, substitute_exercise_name
+     )
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      on conflict (session_id, workout_exercise_id, set_number)
-     do update set weight = excluded.weight, reps = excluded.reps, completed = excluded.completed`,
+     do update set
+       weight = excluded.weight,
+       reps = excluded.reps,
+       completed = excluded.completed,
+       substituted_from_exercise_name = excluded.substituted_from_exercise_name,
+       substitute_exercise_id = excluded.substitute_exercise_id,
+       substitute_exercise_name = excluded.substitute_exercise_name`,
     [
       randomUUID(),
       sessionId,
@@ -3017,6 +3218,9 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
       body.weight === "" || body.weight === undefined ? null : num(body.weight),
       body.reps === "" || body.reps === undefined ? null : num(body.reps),
       body.completed !== false,
+      swap?.original_exercise_name ?? null,
+      swap?.substitute_exercise_id ?? null,
+      swap?.substitute_exercise_name ?? null,
     ],
   );
   return getSession(viewer, sessionId);

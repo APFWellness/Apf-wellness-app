@@ -35,7 +35,15 @@ type ClientDetail = {
     body_fat_goal: string;
     water_target_oz: number;
   };
-  sessions: { id: string; workout_id: string; workout_name: string; status: string; started_at: string; week_number: number }[];
+  sessions: {
+    id: string;
+    workout_id: string;
+    workout_name: string;
+    status: string;
+    started_at: string;
+    week_number: number;
+    substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
+  }[];
 };
 
 export default function CoachClientPage() {
@@ -204,6 +212,11 @@ export default function CoachClientPage() {
               <div>
                 <p className="font-bold">{session.workout_name}</p>
                 <p className="text-sm text-muted">Week {session.week_number} · {new Date(session.started_at).toLocaleString()}</p>
+                {(session.substitutions ?? []).map((swap) => (
+                  <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">
+                    {swap.substitute_exercise_name} (Substituted for {swap.original_exercise_name})
+                  </p>
+                ))}
               </div>
               <span className="chip bg-cream">{session.status === "in_progress" ? "In progress" : session.status === "completed" ? "Completed" : session.status}</span>
             </Link>

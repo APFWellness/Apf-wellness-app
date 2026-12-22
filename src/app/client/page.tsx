@@ -108,9 +108,23 @@ export default function ClientTodayPage() {
           <p>{data.workout?.focus ?? (data.calendarLabel || data.optionalSaturday || "Use today for mobility, steps, and protein.")}</p>
           {data.workout?.phase_name ? <p className="text-sm text-muted">{data.workout.phase_name}</p> : null}
           {data.workout && (
-            <Link className="btn btn-blush w-full" href={`/client/workout?workoutId=${data.workout.id}&from=/client`}>
-              {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Start workout"}
-            </Link>
+            <>
+              <Link
+                className="btn btn-blush w-full"
+                href={
+                  data.session?.status === "completed"
+                    ? `/client/workout?workoutId=${data.workout.id}&sessionId=${data.session.id}&from=/client`
+                    : `/client/workout?workoutId=${data.workout.id}&from=/client`
+                }
+              >
+                {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Start workout"}
+              </Link>
+              {data.session?.status === "completed" ? (
+                <Link className="btn btn-ghost w-full" href={`/client/workout?workoutId=${data.workout.id}&from=/client`}>
+                  Start again
+                </Link>
+              ) : null}
+            </>
           )}
         </div>
       </section>
