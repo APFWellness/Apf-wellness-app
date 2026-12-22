@@ -1,6 +1,7 @@
 "use client";
 
 import { ClientProfileForm } from "@/components/client-profile";
+import { NotificationToggle } from "@/components/notification-toggle";
 import { useSession } from "@/components/session";
 
 export default function ClientProfilePage() {
@@ -14,6 +15,7 @@ export default function ClientProfilePage() {
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Client profile</p>
         <h1 className="display text-4xl">Profile</h1>
       </div>
+      <NotificationToggle />
       <ClientProfileForm clientId={clientId} />
     </div>
   );

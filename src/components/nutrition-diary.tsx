@@ -8,6 +8,7 @@ import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMod
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import { ApfFoodListButton } from "@/components/apf-food-list";
 import { mealBalanceKey, mealBalanceNotices } from "@/lib/meal-balance";
+import { budgetFromDiary } from "@/lib/food-budget";
 import type { SuggestMacro } from "@/lib/food-suggestions";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
@@ -84,6 +85,8 @@ type DiaryPayload = {
     nutrition_notes: string;
     can_edit_own_macros?: boolean;
     assigned_trainer_id?: string | null;
+    macro_variance_mode?: string;
+    macro_variance_value?: number;
     sodium_limit_mg?: number;
     sugar_limit_g?: number | null;
     saturated_fat_limit_g?: number | null;
@@ -191,6 +194,18 @@ export function NutritionDiary({
   const diary = data;
   const target = diary.day_target;
   const remaining = Math.round(target.calorie_target - totals.calories);
+  const macroBudget = budgetFromDiary({
+    calorieGoal: target.calorie_target,
+    proteinGoal: target.protein_target,
+    carbGoal: target.carb_target,
+    fatGoal: target.fat_target,
+    calories: totals.calories,
+    protein: totals.protein,
+    carbs: totals.carbs,
+    fats: totals.fats,
+    varianceMode: diary.client.macro_variance_mode,
+    varianceValue: diary.client.macro_variance_value,
+  });
   const weekdayLabel = WEEKDAYS[(diary.weekday || 1) - 1];
 
   async function shift(days: number) {
@@ -263,6 +278,7 @@ export function NutritionDiary({
                 fats: target.fat_target - totals.fats,
                 fiber: (target.fiber_target ?? 25) - totals.fiber,
               }}
+              budget={macroBudget}
               onLogged={(loggedMeal) => void refreshAfterLog(loggedMeal)}
             />
           </div>
@@ -278,6 +294,7 @@ export function NutritionDiary({
             fats: target.fat_target - totals.fats,
             fiber: (target.fiber_target ?? 25) - totals.fiber,
           }}
+          budget={macroBudget}
           macro={suggestMacro}
           initialMeal={suggestMeal}
           onMacro={setSuggestMacro}

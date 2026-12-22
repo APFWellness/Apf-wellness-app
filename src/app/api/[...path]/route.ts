@@ -8,6 +8,7 @@ import { UnsafeUrlError } from "@/lib/ssrf";
 import { CARDIO_ACTIVITIES } from "@/lib/cardio";
 import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSeeClient } from "@/lib/client-access";
 import { habitOccursOn } from "@/lib/habits";
+import { checkInInstancesOn, type CheckInException, type CheckInSeries } from "@/lib/check-ins";
 import { normalizeMeal } from "@/lib/meals";
 import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
@@ -477,6 +478,8 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "schedule" && (method === "GET" || method === "POST")) return true;
   if (a === "cardio" && (method === "GET" || method === "PATCH")) return true;
   if (a === "habits" && (method === "GET" || method === "POST")) return true;
+  if (a === "check-ins" && (method === "GET" || method === "POST" || method === "PATCH" || method === "DELETE")) return true;
+  if (a === "check-in-submissions" && (method === "GET" || method === "POST")) return true;
   if (a === "sessions") return true;
   if (a === "nutrition") return true;
   if (a === "foods") return true;
@@ -565,6 +568,13 @@ async function route(
   if (a === "habits" && b === "toggle" && method === "POST") return toggleHabit(viewer, body);
   if (a === "habits" && !b && method === "GET") return listHabits(viewer, url);
   if (a === "habits" && !b && method === "POST") return addHabit(viewer, body);
+  if (a === "check-ins" && !b && method === "GET") return listCheckIns(viewer, url);
+  if (a === "check-ins" && !b && method === "POST") return createCheckInSeries(viewer, body);
+  if (a === "check-ins" && b && c === "instance" && method === "POST") return updateCheckInInstance(viewer, b, body);
+  if (a === "check-ins" && b && !c && method === "PATCH") return updateCheckInSeries(viewer, b, body);
+  if (a === "check-ins" && b && !c && method === "DELETE") return deleteCheckInSeries(viewer, b);
+  if (a === "check-in-submissions" && !b && method === "GET") return listCheckInSubmissions(viewer, url);
+  if (a === "check-in-submissions" && !b && method === "POST") return submitCheckIn(viewer, body);
 
   if (a === "sessions" && !b && method === "GET") return listSessions(viewer, url);
   if (a === "sessions" && !b && method === "POST") return startSession(viewer, body);
@@ -608,6 +618,8 @@ async function route(
   if (a === "photos" && !b && method === "GET") return getPhotos(viewer, url);
   if (a === "photos" && !b && method === "POST") return addPhoto(viewer, body);
 
+  if (a === "messages" && b === "unread" && method === "GET") return getUnreadMessages(viewer);
+  if (a === "messages" && b === "threads" && d === "read" && method === "POST") return markThreadRead(viewer, c);
   if (a === "messages" && !b && method === "GET") return getMessages(viewer, url);
   if (a === "messages" && !b && method === "POST") return sendMessage(viewer, body);
 
@@ -872,9 +884,13 @@ async function getDashboard(viewer: Viewer, url: URL) {
       [client.id, today],
     );
     const unread = await sqlOne<{ n: string }>(
-      `select count(*)::text as n from messages
-       where client_id = $1 and sender_role = 'client' and read_at is null`,
-      [client.id],
+      `select count(*)::text as n
+       from messages m
+       left join message_thread_reads r
+         on r.client_id = m.client_id and r.viewer_kind = 'trainer' and r.viewer_id = $2
+       where m.client_id = $1 and m.sender_role = 'client'
+         and (r.last_read_at is null or m.created_at > r.last_read_at)`,
+      [client.id, viewer.sub],
     );
     const workoutsDone = Number(completed?.n ?? 0);
     const expected = Math.min(Number(client.days_per_week ?? 0), studioWeekday(today));
@@ -1790,6 +1806,7 @@ async function getSchedule(viewer: Viewer, url: URL) {
       workouts: await scheduledWorkoutsForDate(clientId, date),
       cardio: await cardioForDate(clientId, date),
       habits: await habitsForDate(clientId, date),
+      check_ins: await checkInsForDate(clientId, date),
     });
   }
   return json({ start, days, phase_ends_on: await phaseEndForClient(clientId) });
@@ -2453,6 +2470,7 @@ async function getToday(viewer: Viewer, url: URL) {
     session,
     habits,
     cardio,
+    check_ins: await checkInsForDate(clientId, today),
     nutrition,
     streak,
     weekSessions,
@@ -2492,6 +2510,303 @@ async function habitStreak(clientId: string, today: string) {
     streak += 1;
   }
   return streak;
+}
+
+async function loadCheckInSeries(clientId: string) {
+  const series = await sql<CheckInSeries>(
+    `select id, client_id, title, instructions, starts_on, ends_on, occurrence_count, repeat_mode, weekdays, interval_days
+     from check_in_series where client_id = $1 order by starts_on, title`,
+    [clientId],
+  );
+  const exceptions = series.length
+    ? await sql<CheckInException>(
+        `select series_id, original_on, scheduled_on from check_in_exceptions where series_id = any($1::uuid[])`,
+        [series.map((row) => row.id)],
+      )
+    : [];
+  return {
+    series: series.map((row) => ({
+      ...row,
+      starts_on: dateOnly(row.starts_on),
+      ends_on: row.ends_on ? dateOnly(row.ends_on) : null,
+    })),
+    exceptions: exceptions.map((row) => ({
+      ...row,
+      original_on: dateOnly(row.original_on),
+      scheduled_on: row.scheduled_on ? dateOnly(row.scheduled_on) : null,
+    })),
+  };
+}
+
+async function measurementStatus(clientId: string, date: string) {
+  const row = await sqlOne<Record<string, unknown>>(
+    `select weight, body_fat_pct, chest_in, waist_in, belly_button_in, under_belly_button_in, hips_in, upper_thigh_in
+     from body_stats where client_id = $1 and logged_on = $2::date
+     order by id desc limit 1`,
+    [clientId, date],
+  );
+  const weightLogged = row?.weight !== null && row?.weight !== undefined && row?.weight !== "";
+  const measurementsLogged = Boolean(
+    row &&
+      ["body_fat_pct", "chest_in", "waist_in", "belly_button_in", "under_belly_button_in", "hips_in", "upper_thigh_in"].some(
+        (key) => row[key] !== null && row[key] !== undefined && row[key] !== "",
+      ),
+  );
+  return { weight_logged: Boolean(weightLogged), measurements_logged: measurementsLogged };
+}
+
+async function checkInsForDate(clientId: string, date: string) {
+  const { series, exceptions } = await loadCheckInSeries(clientId);
+  const instances = checkInInstancesOn(series, exceptions, date);
+  const status = await measurementStatus(clientId, date);
+  const result = [];
+  for (const instance of instances) {
+    const submission = await sqlOne<{ id: string }>(
+      `select id from check_in_submissions
+       where client_id = $1 and series_id = $2 and scheduled_on = $3::date`,
+      [clientId, instance.series.id, instance.scheduled_on],
+    );
+    result.push({
+      series_id: instance.series.id,
+      title: instance.series.title,
+      instructions: instance.series.instructions,
+      original_on: instance.original_on,
+      scheduled_on: instance.scheduled_on,
+      repeat_mode: instance.series.repeat_mode,
+      form_submitted: Boolean(submission),
+      submission_id: submission?.id ?? null,
+      completed: Boolean(submission),
+      ...status,
+    });
+  }
+  return result;
+}
+
+async function listCheckIns(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const date = url.searchParams.get("date");
+  if (date) return json(await checkInsForDate(clientId, date));
+  const { series } = await loadCheckInSeries(clientId);
+  return json(series);
+}
+
+function readCheckInSeriesBody(body: Record<string, unknown>) {
+  const title = str(body.title, "Accountability Check-In").slice(0, 120) || "Accountability Check-In";
+  const instructions =
+    str(body.instructions).slice(0, 1000) ||
+    "It's time for your accountability check-in! Please input your measurements and weight, and fill out your check-in form.";
+  const startsOn = str(body.starts_on) || studioToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return { error: badRequest("Choose a start date") };
+  const endsOn = str(body.ends_on);
+  if (endsOn && (!/^\d{4}-\d{2}-\d{2}$/.test(endsOn) || endsOn < startsOn)) {
+    return { error: badRequest("End date must be on or after the start date") };
+  }
+  const repeatMode = str(body.repeat_mode, "once") || "once";
+  if (!["once", "weekly", "biweekly", "monthly", "interval"].includes(repeatMode)) {
+    return { error: badRequest("Choose a repeat option") };
+  }
+  const weekdays = Array.isArray(body.weekdays)
+    ? body.weekdays.map((day) => Number(day)).filter((day) => day >= 1 && day <= 7)
+    : [];
+  if (repeatMode === "weekly" && weekdays.length === 0) return { error: badRequest("Choose at least one weekday") };
+  const intervalDays = repeatMode === "interval" ? Math.max(1, Math.round(num(body.interval_days, 2))) : null;
+  const occurrenceCount = body.occurrence_count === undefined || body.occurrence_count === "" || body.occurrence_count === null
+    ? null
+    : Math.max(1, Math.round(num(body.occurrence_count, 1)));
+  return { title, instructions, startsOn, endsOn, repeatMode, weekdays, intervalDays, occurrenceCount };
+}
+
+async function createCheckInSeries(viewer: Viewer, body: Record<string, unknown>) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const parsed = readCheckInSeriesBody(body);
+  if ("error" in parsed) return parsed.error;
+  const id = randomUUID();
+  await sql(
+    `insert into check_in_series (id, client_id, title, instructions, starts_on, ends_on, occurrence_count, repeat_mode, weekdays, interval_days)
+     values ($1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10)`,
+    [
+      id,
+      clientId,
+      parsed.title,
+      parsed.instructions,
+      parsed.startsOn,
+      parsed.endsOn || null,
+      parsed.occurrenceCount,
+      parsed.repeatMode,
+      parsed.weekdays.length ? parsed.weekdays : null,
+      parsed.intervalDays,
+    ],
+  );
+  return json({ id }, 201);
+}
+
+async function seriesInScope(viewer: Viewer, seriesId: string) {
+  const row = await sqlOne<CheckInSeries & { client_id: string }>(
+    `select s.* from check_in_series s join clients c on c.id = s.client_id
+     where s.id = $1 and c.scope = $2`,
+    [seriesId, viewer.scope],
+  );
+  if (!row) return null;
+  const client = await clientInScope(viewer, row.client_id);
+  if (!client) return null;
+  return row;
+}
+
+async function updateCheckInSeries(viewer: Viewer, seriesId: string, body: Record<string, unknown>) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const row = await seriesInScope(viewer, seriesId);
+  if (!row) return notFound("Check-in not found");
+  const parsed = readCheckInSeriesBody({ ...row, ...body, starts_on: body.starts_on ?? dateOnly(row.starts_on) });
+  if ("error" in parsed) return parsed.error;
+  await sql(
+    `update check_in_series set
+       title = $2, instructions = $3, starts_on = $4::date, ends_on = $5::date, occurrence_count = $6,
+       repeat_mode = $7, weekdays = $8, interval_days = $9
+     where id = $1`,
+    [
+      seriesId,
+      parsed.title,
+      parsed.instructions,
+      parsed.startsOn,
+      parsed.endsOn || null,
+      parsed.occurrenceCount,
+      parsed.repeatMode,
+      parsed.weekdays.length ? parsed.weekdays : null,
+      parsed.intervalDays,
+    ],
+  );
+  return json({ ok: true });
+}
+
+async function deleteCheckInSeries(viewer: Viewer, seriesId: string) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const row = await seriesInScope(viewer, seriesId);
+  if (!row) return notFound("Check-in not found");
+  await sql("delete from check_in_series where id = $1", [seriesId]);
+  return json({ ok: true });
+}
+
+async function updateCheckInInstance(viewer: Viewer, seriesId: string, body: Record<string, unknown>) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const row = await seriesInScope(viewer, seriesId);
+  if (!row) return notFound("Check-in not found");
+  const originalOn = str(body.original_on);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(originalOn)) return badRequest("Choose the check-in date");
+  const action = str(body.action);
+  if (action === "delete") {
+    await sql(
+      `insert into check_in_exceptions (id, series_id, original_on, scheduled_on)
+       values ($1,$2,$3::date,null)
+       on conflict (series_id, original_on) do update set scheduled_on = null`,
+      [randomUUID(), seriesId, originalOn],
+    );
+    return json({ ok: true });
+  }
+  const scheduledOn = str(body.scheduled_on);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledOn)) return badRequest("Choose a new date");
+  await sql(
+    `insert into check_in_exceptions (id, series_id, original_on, scheduled_on)
+     values ($1,$2,$3::date,$4::date)
+     on conflict (series_id, original_on) do update set scheduled_on = excluded.scheduled_on`,
+    [randomUUID(), seriesId, originalOn, scheduledOn],
+  );
+  return json({ ok: true });
+}
+
+async function listCheckInSubmissions(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const rows = await sql<Record<string, unknown>>(
+    `select s.*, c.title
+     from check_in_submissions s
+     left join check_in_series c on c.id = s.series_id
+     where s.client_id = $1
+     order by s.scheduled_on desc, s.created_at desc`,
+    [clientId],
+  );
+  return json(
+    rows.map((row) => ({
+      ...row,
+      scheduled_on: dateOnly(row.scheduled_on),
+      submitted_on: dateOnly(row.submitted_on),
+    })),
+  );
+}
+
+function rating(value: unknown) {
+  const n = Math.round(num(value));
+  return n >= 1 && n <= 5 ? n : 0;
+}
+
+async function submitCheckIn(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = viewer.kind === "client" ? viewer.clientId ?? "" : str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  if (viewer.kind === "client" && viewer.clientId !== clientId) {
+    return json({ error: "You can only submit your own check-in" }, 403);
+  }
+  const seriesId = str(body.series_id) || null;
+  const scheduledOn = str(body.scheduled_on) || str(body.submitted_on) || studioToday();
+  const submittedOn = str(body.submitted_on) || studioToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledOn) || !/^\d{4}-\d{2}-\d{2}$/.test(submittedOn)) {
+    return badRequest("Choose a check-in date");
+  }
+  if (seriesId) {
+    const series = await seriesInScope(viewer, seriesId);
+    if (!series || series.client_id !== clientId) return notFound("Check-in not found");
+  }
+  const ratings = {
+    energy: rating(body.energy),
+    sleep_quality: rating(body.sleep_quality),
+    stress_level: rating(body.stress_level),
+    workout_consistency: rating(body.workout_consistency),
+    nutrition_adherence: rating(body.nutrition_adherence),
+  };
+  if (Object.values(ratings).some((value) => !value)) return badRequest("Rate each check-in item from 1 to 5");
+  const existing = await sqlOne<{ id: string }>(
+    `select id from check_in_submissions
+     where client_id = $1 and scheduled_on = $2::date and series_id is not distinct from $3`,
+    [clientId, scheduledOn, seriesId],
+  );
+  const values = [
+    submittedOn,
+    ratings.energy,
+    ratings.sleep_quality,
+    ratings.stress_level,
+    ratings.workout_consistency,
+    ratings.nutrition_adherence,
+    str(body.wins).slice(0, 2000),
+    str(body.challenges).slice(0, 2000),
+    str(body.recovery).slice(0, 2000),
+    str(body.focus).slice(0, 2000),
+  ];
+  if (existing) {
+    await sql(
+      `update check_in_submissions set
+         submitted_on = $2::date, energy = $3, sleep_quality = $4, stress_level = $5,
+         workout_consistency = $6, nutrition_adherence = $7, wins = $8, challenges = $9, recovery = $10, focus = $11
+       where id = $1`,
+      [existing.id, ...values],
+    );
+    return json({ id: existing.id, completed: true });
+  }
+  const id = randomUUID();
+  await sql(
+    `insert into check_in_submissions (
+       id, client_id, series_id, scheduled_on, submitted_on, energy, sleep_quality, stress_level,
+       workout_consistency, nutrition_adherence, wins, challenges, recovery, focus
+     ) values ($1,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    [id, clientId, seriesId, scheduledOn, ...values],
+  );
+  return json({ id, completed: true }, 201);
 }
 
 async function listHabits(viewer: Viewer, url: URL) {
@@ -3953,10 +4268,13 @@ async function getMessages(viewer: Viewer, url: URL) {
   if (clientId) {
     const client = await clientInScope(viewer, clientId);
     if (!client) return notFound("Client not found");
-    await sql(
-      "update messages set read_at = now() where client_id = $1 and sender_role = 'client' and read_at is null",
-      [clientId],
-    );
+    await markThreadReadFor(viewer, clientId);
+    if (viewer.kind === "trainer") {
+      await sql(
+        "update messages set read_at = now() where client_id = $1 and sender_role = 'client' and read_at is null",
+        [clientId],
+      );
+    }
     const messages = await sql(
       "select * from messages where client_id = $1 order by created_at",
       [clientId],
@@ -3968,15 +4286,119 @@ async function getMessages(viewer: Viewer, url: URL) {
     `select c.id, c.name, c.coach_id, co.name as coach_name,
             (select body from messages m where m.client_id = c.id order by created_at desc limit 1) as last_body,
             (select created_at from messages m where m.client_id = c.id order by created_at desc limit 1) as last_at,
-            (select count(*) from messages m where m.client_id = c.id and m.sender_role = 'client' and m.read_at is null) as unread
+            (select count(*) from messages m
+              left join message_thread_reads r
+                on r.client_id = c.id and r.viewer_kind = 'trainer' and r.viewer_id = $${threadFilter.params.length + 2}
+              where m.client_id = c.id and m.sender_role = 'client'
+                and (r.last_read_at is null or m.created_at > r.last_read_at)) as unread
      from clients c
      left join coaches co on co.id = c.coach_id
      where c.scope = $1
      ${threadFilter.sql}
      order by last_at desc nulls last, c.name`,
-    [viewer.scope, ...threadFilter.params],
+    [viewer.scope, ...threadFilter.params, viewer.sub],
   );
   return json({ threads });
+}
+
+async function markThreadReadFor(viewer: Viewer, clientId: string) {
+  await sql(
+    `insert into message_thread_reads (viewer_kind, viewer_id, client_id, last_read_at)
+     values ($1,$2,$3, now())
+     on conflict (viewer_kind, viewer_id, client_id) do update set last_read_at = now()`,
+    [viewer.kind === "client" ? "client" : "trainer", viewer.sub, clientId],
+  );
+}
+
+async function markThreadRead(viewer: Viewer, clientId: string) {
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  await markThreadReadFor(viewer, clientId);
+  return json({ ok: true });
+}
+
+async function getUnreadMessages(viewer: Viewer) {
+  if (viewer.kind === "client") {
+    const clientId = viewer.clientId ?? "";
+    if (!clientId) return badRequest("Choose a client");
+    const rows = await sql<{
+      id: string;
+      body: string;
+      sender_name: string;
+      created_at: string;
+    }>(
+      `select m.id, m.body, m.sender_name, m.created_at
+       from messages m
+       left join message_thread_reads r
+         on r.client_id = m.client_id and r.viewer_kind = 'client' and r.viewer_id = $2
+       where m.client_id = $1 and m.sender_role = 'coach'
+         and (r.last_read_at is null or m.created_at > r.last_read_at)
+       order by m.created_at desc`,
+      [clientId, viewer.sub],
+    );
+    const latest = rows[0] ?? null;
+    return json({
+      unread: rows.length,
+      threads: rows.length
+        ? [{ client_id: clientId, name: latest?.sender_name ?? "Coach", unread: rows.length, preview: latest?.body ?? "" }]
+        : [],
+      latest: latest
+        ? {
+            message_id: latest.id,
+            client_id: clientId,
+            name: latest.sender_name,
+            preview: latest.body.slice(0, 140),
+            created_at: latest.created_at,
+          }
+        : null,
+    });
+  }
+
+  const filter = trainerFilterClause(viewer, undefined, 3);
+  const threads = await sql<{
+    client_id: string;
+    name: string;
+    unread: string;
+    preview: string | null;
+    message_id: string | null;
+    created_at: string | null;
+  }>(
+    `select c.id as client_id, c.name,
+            count(m.id)::text as unread,
+            (array_agg(m.body order by m.created_at desc))[1] as preview,
+            (array_agg(m.id order by m.created_at desc))[1] as message_id,
+            max(m.created_at) as created_at
+     from clients c
+     join messages m on m.client_id = c.id and m.sender_role = 'client'
+     left join message_thread_reads r
+       on r.client_id = c.id and r.viewer_kind = 'trainer' and r.viewer_id = $2
+     where c.scope = $1
+       ${filter.sql}
+       and (r.last_read_at is null or m.created_at > r.last_read_at)
+     group by c.id, c.name
+     order by max(m.created_at) desc`,
+    [viewer.scope, viewer.sub, ...filter.params],
+  );
+  const unread = threads.reduce((sum, row) => sum + Number(row.unread), 0);
+  const top = threads[0];
+  return json({
+    unread,
+    threads: threads.map((row) => ({
+      client_id: row.client_id,
+      name: row.name,
+      unread: Number(row.unread),
+      preview: row.preview ?? "",
+    })),
+    latest: top
+      ? {
+          message_id: top.message_id,
+          client_id: top.client_id,
+          name: top.name,
+          preview: (top.preview ?? "").slice(0, 140),
+          created_at: top.created_at,
+        }
+      : null,
+  });
 }
 
 async function sendMessage(viewer: Viewer, body: Record<string, unknown>) {

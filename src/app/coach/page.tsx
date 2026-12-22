@@ -136,6 +136,9 @@ export default function CoachRosterPage() {
               {client.workouts_done}/{client.workouts_expected} workouts · {client.food_days} food days · {client.habits_done} habits
               {client.unread ? ` · ${client.unread} unread` : ""}
             </p>
+            {client.unread ? (
+              <p className="mt-2 inline-flex rounded-full bg-blush px-3 py-1 text-xs font-bold">{client.unread} unread</p>
+            ) : null}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=workouts`}>Workouts</Link>
               <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=food`}>Food log</Link>

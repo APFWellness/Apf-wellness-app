@@ -1,6 +1,7 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { NotificationToggle } from "@/components/notification-toggle";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
@@ -9,6 +10,7 @@ type Message = { id: string; sender_role: string; sender_name: string; body: str
 
 export default function CoachMessagesPage() {
   const search = useSearchParams();
+  const router = useRouter();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [active, setActive] = useState(search.get("client") || "");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -24,6 +26,10 @@ export default function CoachMessagesPage() {
     if (!clientId) return;
     const data = await api<{ messages: Message[] }>(`/api/messages?clientId=${clientId}`);
     setMessages(data.messages);
+    await api(`/api/messages/threads/${clientId}/read`, { method: "POST" });
+    const unread = await api<{ unread: number }>("/api/messages/unread");
+    window.dispatchEvent(new CustomEvent("apf-unread", { detail: unread.unread }));
+    await loadThreads();
   }
 
   useEffect(() => {
@@ -54,14 +60,23 @@ export default function CoachMessagesPage() {
           <button
             key={thread.id}
             className={`block w-full p-4 text-left ${active === thread.id ? "bg-cream" : "bg-white"}`}
-            onClick={() => setActive(thread.id)}
+            onClick={() => {
+              setActive(thread.id);
+              router.replace(`/coach/messages?client=${thread.id}`);
+            }}
           >
-            <p className="font-bold">{thread.name}</p>
+            <p className="font-bold">
+              {thread.name}
+              {Number(thread.unread) > 0 ? ` · ${thread.unread}` : ""}
+            </p>
             <p className="truncate text-sm text-muted">{thread.last_body ?? "No messages yet"}</p>
           </button>
         ))}
       </div>
       <div className="card flex min-h-[60dvh] flex-col p-4">
+        <div className="mb-3 flex justify-end">
+          <NotificationToggle />
+        </div>
         <div className="flex-1 space-y-3 overflow-y-auto">
           {messages.map((message) => (
             <div key={message.id} className={`max-w-[85%] rounded-2xl px-3 py-2 ${message.sender_role === "coach" ? "ml-auto bg-charcoal text-white" : "bg-cream"}`}>

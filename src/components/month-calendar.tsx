@@ -5,6 +5,10 @@ import { CARDIO_ACTIVITIES } from "@/lib/cardio";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 import { repeatLabel } from "@/lib/habits";
+import { checkInRepeatLabel, type CheckInSeries } from "@/lib/check-ins";
+import { CheckInSeriesDialog } from "@/components/check-in-series-dialog";
+import { CheckInFormModal, type CheckInSubmission } from "@/components/check-in-form";
+import type { CheckInTask } from "@/components/check-in-task";
 
 type WorkoutItem = { id: string; name: string; status?: string; moved_from?: string };
 type CardioItem = {
@@ -30,6 +34,7 @@ type ScheduleDay = {
   workouts: WorkoutItem[];
   cardio: CardioItem[];
   habits: HabitItem[];
+  check_ins?: CheckInTask[];
 };
 type HabitRow = {
   id: string;
@@ -76,6 +81,12 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
   const [error, setError] = useState("");
   const [cardioOpen, setCardioOpen] = useState<string | null>(null);
   const [habitOpen, setHabitOpen] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [editingSeries, setEditingSeries] = useState<CheckInSeries | null>(null);
+  const [seriesList, setSeriesList] = useState<CheckInSeries[]>([]);
+  const [selectedCheckIn, setSelectedCheckIn] = useState<CheckInTask | null>(null);
+  const [viewSubmission, setViewSubmission] = useState<CheckInSubmission | null>(null);
+  const [instanceDate, setInstanceDate] = useState("");
   const [selected, setSelected] = useState<
     | { kind: "workout"; date: string; item: WorkoutItem }
     | { kind: "cardio"; date: string; item: CardioItem }
@@ -94,6 +105,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
     setDays(payload.days);
     setPhaseEnd(payload.phase_ends_on || "");
     setHabits(await api<HabitRow[]>(`/api/habits?clientId=${clientId}`));
+    setSeriesList(await api<CheckInSeries[]>(`/api/check-ins?clientId=${clientId}`));
   }
 
   useEffect(() => {
@@ -165,6 +177,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-primary" type="button" onClick={() => setCardioOpen(today)}>Add Cardio</button>
           <button className="btn btn-blush" type="button" onClick={() => setHabitOpen(true)}>Add Habit</button>
+          <button className="btn btn-ghost" type="button" onClick={() => { setEditingSeries(null); setCheckInOpen(true); }}>Add Check-In</button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase tracking-[0.12em] text-muted">
           {WEEKDAYS.map((label) => (
@@ -250,6 +263,19 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                       {habit.name}{habit.completed ? " · Done" : ""}
                     </p>
                   ))}
+                  {(day?.check_ins ?? []).map((item) => (
+                    <button
+                      key={`${date}-${item.series_id}`}
+                      className="block w-full rounded-xl bg-[#f4e4f0] px-2 py-1 text-left text-[11px] font-bold"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCheckIn(item);
+                        setInstanceDate(item.scheduled_on);
+                      }}
+                    >
+                      {item.title}{item.completed ? " · Done" : ""}
+                    </button>
+                  ))}
                 </div>
               </div>
             );
@@ -287,6 +313,112 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
         />
       )}
 
+      {selectedCheckIn && (
+        <section className="card space-y-3 p-4">
+          <h3 className="display text-2xl">{selectedCheckIn.title}</h3>
+          <p className="text-sm">{selectedCheckIn.instructions}</p>
+          <p className="text-sm text-muted">
+            {selectedCheckIn.completed ? "Form submitted" : "Form not submitted"} · Measurements {selectedCheckIn.weight_logged || selectedCheckIn.measurements_logged ? "logged" : "not yet"}
+          </p>
+          {selectedCheckIn.submission_id && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                void api<CheckInSubmission[]>(`/api/check-in-submissions?clientId=${clientId}`).then((rows) => {
+                  setViewSubmission(rows.find((row) => row.id === selectedCheckIn.submission_id) ?? null);
+                });
+              }}
+            >
+              View submitted check-in
+            </button>
+          )}
+          <label className="grid gap-1 text-sm font-bold">
+            Move this check-in
+            <input className="field" type="date" value={instanceDate} onChange={(e) => setInstanceDate(e.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                void api(`/api/check-ins/${selectedCheckIn.series_id}/instance`, {
+                  method: "POST",
+                  body: JSON.stringify({ action: "move", original_on: selectedCheckIn.original_on, scheduled_on: instanceDate }),
+                }).then(() => {
+                  setSelectedCheckIn(null);
+                  return load();
+                });
+              }}
+            >
+              Save this date
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                const series = seriesList.find((row) => row.id === selectedCheckIn.series_id) ?? null;
+                setEditingSeries(series);
+                setCheckInOpen(true);
+              }}
+            >
+              Edit series
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                void api(`/api/check-ins/${selectedCheckIn.series_id}/instance`, {
+                  method: "POST",
+                  body: JSON.stringify({ action: "delete", original_on: selectedCheckIn.original_on }),
+                }).then(() => {
+                  setSelectedCheckIn(null);
+                  return load();
+                });
+              }}
+            >
+              Delete this check-in
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                void api(`/api/check-ins/${selectedCheckIn.series_id}`, { method: "DELETE" }).then(() => {
+                  setSelectedCheckIn(null);
+                  return load();
+                });
+              }}
+            >
+              Delete series
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={() => setSelectedCheckIn(null)}>Cancel</button>
+          </div>
+        </section>
+      )}
+
+      {checkInOpen && (
+        <CheckInSeriesDialog
+          clientId={clientId}
+          series={editingSeries}
+          onClose={() => setCheckInOpen(false)}
+          onSaved={() => {
+            setCheckInOpen(false);
+            setEditingSeries(null);
+            void load();
+          }}
+        />
+      )}
+
+      {viewSubmission && (
+        <CheckInFormModal
+          clientId={clientId}
+          submission={viewSubmission}
+          scheduledOn={viewSubmission.scheduled_on}
+          readOnly
+          onClose={() => setViewSubmission(null)}
+        />
+      )}
+
       {habitOpen && (
         <HabitDialog
           clientId={clientId}
@@ -297,6 +429,32 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
           }}
         />
       )}
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="display text-2xl">Check-Ins</h2>
+          <button className="btn btn-ghost" type="button" onClick={() => { setEditingSeries(null); setCheckInOpen(true); }}>Add Check-In</button>
+        </div>
+        {seriesList.length === 0 && <p className="text-sm text-muted">No accountability check-ins scheduled yet.</p>}
+        {seriesList.map((series) => (
+          <button
+            key={series.id}
+            className="block w-full rounded-2xl bg-cream px-3 py-2 text-left"
+            type="button"
+            onClick={() => {
+              setEditingSeries(series);
+              setCheckInOpen(true);
+            }}
+          >
+            <p className="font-bold">{series.title}</p>
+            <p className="text-sm text-muted">
+              {checkInRepeatLabel(series)} · starts {series.starts_on}
+              {series.ends_on ? ` · ends ${series.ends_on}` : ""}
+              {series.occurrence_count ? ` · ${series.occurrence_count} times` : ""}
+            </p>
+          </button>
+        ))}
+      </section>
 
       <section className="card space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">

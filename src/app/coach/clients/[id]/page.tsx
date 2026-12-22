@@ -11,6 +11,7 @@ import { MonthCalendar } from "@/components/month-calendar";
 import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { ClientProfileForm } from "@/components/client-profile";
+import { CheckInHistory } from "@/components/check-in-history";
 import { api } from "@/lib/api";
 
 type ClientDetail = {
@@ -167,9 +168,9 @@ export default function CoachClientPage() {
         {emailMessage && <p className="text-sm text-muted">{emailMessage}</p>}
       </form>
       <div className="flex gap-2 overflow-x-auto">
-        {["profile", "workouts", "calendar", "food", "stats", "progress"].map((item) => (
+        {["profile", "workouts", "calendar", "checkins", "food", "stats", "progress"].map((item) => (
           <Link key={item} href={`/coach/clients/${params.id}?tab=${item}`} className={`btn ${tab === item ? "btn-primary" : "btn-ghost"}`}>
-            {item === "profile" ? "Profile" : item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : "Progress"}
+            {item === "profile" ? "Profile" : item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "checkins" ? "Check-Ins" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : "Progress"}
           </Link>
         ))}
         <Link href={`/coach/messages?client=${params.id}`} className="btn btn-ghost">Messages</Link>
@@ -190,6 +191,7 @@ export default function CoachClientPage() {
       {tab === "profile" && <ClientProfileForm clientId={params.id} canAssignTrainer />}
       {tab === "workouts" && <WeekSchedule clientId={params.id} />}
       {tab === "calendar" && <MonthCalendar clientId={params.id} />}
+      {tab === "checkins" && <CheckInHistory clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}

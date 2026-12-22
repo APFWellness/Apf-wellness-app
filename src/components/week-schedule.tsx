@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
+import { CheckInFormModal } from "@/components/check-in-form";
+import type { CheckInTask } from "@/components/check-in-task";
 
 type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string };
 type CardioItem = {
@@ -16,7 +18,7 @@ type CardioItem = {
   actual_duration_min: number | null;
   actual_distance_mi: number | null;
 };
-type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[]; cardio?: CardioItem[] };
+type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[]; cardio?: CardioItem[]; check_ins?: CheckInTask[] };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -26,6 +28,7 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
   const [moving, setMoving] = useState<{ workout: ScheduledWorkout; from: string } | null>(null);
   const [target, setTarget] = useState("");
   const [error, setError] = useState("");
+  const [openCheckIn, setOpenCheckIn] = useState<CheckInTask | null>(null);
 
   async function load(weekStart = start) {
     const payload = await api<{ days: ScheduleDay[] }>(`/api/schedule?clientId=${clientId}&start=${weekStart}`);
@@ -119,6 +122,17 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
                   )}
                 </div>
               ))}
+              {(day.check_ins ?? []).map((item) => (
+                <button
+                  key={`${day.date}-${item.series_id}`}
+                  className="block w-full rounded-xl bg-[#f4e4f0] p-2 text-left"
+                  type="button"
+                  onClick={() => setOpenCheckIn(item)}
+                >
+                  <p className="text-sm font-bold">{item.title}</p>
+                  <p className="text-xs text-muted">{item.completed ? "Complete" : "Due"}</p>
+                </button>
+              ))}
               {day.workouts.length === 0 && (day.cardio ?? []).length === 0 && <p className="text-xs text-muted">Rest</p>}
             </div>
           </div>
@@ -148,6 +162,16 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
         </form>
       )}
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+      {openCheckIn && (
+        <CheckInFormModal
+          clientId={clientId}
+          seriesId={openCheckIn.series_id}
+          scheduledOn={openCheckIn.scheduled_on}
+          readOnly={!canLogCardio}
+          onClose={() => setOpenCheckIn(null)}
+          onSaved={() => void load()}
+        />
+      )}
     </section>
   );
 }

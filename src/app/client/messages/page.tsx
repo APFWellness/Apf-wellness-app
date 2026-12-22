@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
+import { NotificationToggle } from "@/components/notification-toggle";
 
 type Message = { id: string; sender_role: string; sender_name: string; body: string };
 
@@ -19,6 +20,8 @@ export default function ClientMessagesPage() {
     setMessages(data.messages);
     const today = await api<{ client: { coach_name: string } }>(`/api/today?clientId=${clientId}`);
     setCoach(today.client.coach_name);
+    await api(`/api/messages/threads/${clientId}/read`, { method: "POST" });
+    window.dispatchEvent(new CustomEvent("apf-unread", { detail: 0 }));
   }
 
   useEffect(() => {
@@ -40,8 +43,13 @@ export default function ClientMessagesPage() {
 
   return (
     <div className="card flex min-h-[70dvh] flex-col p-4">
-      <h1 className="display text-3xl">Messages</h1>
-      <p className="text-sm text-muted">Chat with {coach}</p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h1 className="display text-3xl">Messages</h1>
+          <p className="text-sm text-muted">Chat with {coach}</p>
+        </div>
+        <NotificationToggle />
+      </div>
       <div className="mt-4 flex-1 space-y-3 overflow-y-auto">
         {messages.map((message) => (
           <div key={message.id} className={`max-w-[85%] rounded-2xl px-3 py-2 ${message.sender_role === "client" ? "ml-auto bg-charcoal text-white" : "bg-cream"}`}>

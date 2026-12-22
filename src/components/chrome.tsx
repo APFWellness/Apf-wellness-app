@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Suspense } from "react";
 import { useSession } from "./session";
+import { MessageAlerts, useUnreadCount } from "./message-alerts";
 
 const coachLinks = [
   { href: "/coach", label: "Roster" },
@@ -27,6 +29,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { me, error, signedOut, ready, setView, setClient, signOut } = useSession();
+  const unread = useUnreadCount();
   const standaloneClient = me?.viewer.kind === "client" || me?.viewer.role === "Client";
   const clientMode = standaloneClient || pathname.startsWith("/client") || (pathname === "/store" && me?.prefs.view_mode === "client");
   const isAdmin = me?.viewer.kind !== "client" && (me?.viewer.role === "Admin" || me?.viewer.role === "Manager");
@@ -129,6 +132,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
                   className={`tap rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-white text-charcoal" : "text-white/80"}`}
                 >
                   {link.label}
+                  {(link.href === "/coach/messages" || link.href === "/client/messages") && unread > 0 ? ` · ${unread}` : ""}
                 </Link>
               );
             })}
@@ -137,6 +141,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       </header>
 
       {error && <p className="px-4 py-3 text-sm text-[#9b2c2c]">{error}</p>}
+      <Suspense fallback={null}>
+        <MessageAlerts />
+      </Suspense>
 
       <div className={`mx-auto flex max-w-6xl ${clientMode ? "" : "md:gap-6"}`}>
         {!clientMode && (
@@ -146,6 +153,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
               {links.map((link) => (
                 <Link key={link.href} href={link.href} className="tap rounded-2xl px-3 py-3 font-bold hover:bg-white">
                   {link.label}
+                  {link.href === "/coach/messages" && unread > 0 ? ` · ${unread}` : ""}
                 </Link>
               ))}
             </div>
@@ -168,6 +176,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
               >
                 <span className={`mb-1 h-1.5 w-1.5 rounded-full ${active ? "bg-blush" : "bg-transparent"}`} />
                 {link.label}
+                {(link.href === "/coach/messages" || link.href === "/client/messages") && unread > 0 ? (
+                  <span className="mt-0.5 rounded-full bg-blush px-1.5 text-[10px] text-charcoal">{unread}</span>
+                ) : null}
               </Link>
             );
           })}

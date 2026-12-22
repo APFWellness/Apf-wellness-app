@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangePasswordForm } from "@/components/change-password-form";
+import { NotificationToggle } from "@/components/notification-toggle";
 import { useSession } from "@/components/session";
 
 export default function CoachAccountPage() {
@@ -12,6 +13,7 @@ export default function CoachAccountPage() {
         <h1 className="display text-4xl">Account</h1>
         <p className="mt-2 text-sm text-muted">{me?.viewer.name}</p>
       </div>
+      <NotificationToggle />
       <ChangePasswordForm />
     </div>
   );
