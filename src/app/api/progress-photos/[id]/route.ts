@@ -33,7 +33,9 @@ async function readProgressPhoto(request: Request, context: { params: Promise<{ 
     [id, viewer.scope],
   );
   if (!row?.file_name) return notFound("Photo not found");
-  if (client && client.client_id !== row.client_id) return notFound("Photo not found");
+  if (client && client.client_id !== row.client_id) {
+    return Response.json({ error: "You can only view your own progress photos" }, { status: 403 });
+  }
   const filePath = privateProgressPhotoPath(row.file_name);
   if (!filePath) return notFound("Photo not found");
   const bytes = await readFile(filePath);
