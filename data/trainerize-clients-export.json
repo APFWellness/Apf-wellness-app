@@ -1,0 +1,2202 @@
+{
+ "source": "apfwellness.trainerize.com (read-only)",
+ "exported": "2026-12-22",
+ "trainers": {
+  "Amy Brantner": {
+   "role": "Admin",
+   "email": "fitbodybyamy@gmail.com"
+  },
+  "Katie Hornberger": {
+   "role": "Admin",
+   "email": "not captured; client profile shows katie@apfwellness.com (digits possibly affected by page animation)"
+  },
+  "LaShara Davis": {
+   "role": "Shared Trainer",
+   "email": "lasharadaviscpt@gmail.com"
+  },
+  "Leah Hofacker": {
+   "role": "Shared Trainer",
+   "email": "leah.hofacker@gmail.com"
+  },
+  "APF Wellness (Owner)": {
+   "email": "support@apfwellness.com"
+  }
+ },
+ "notes": "No Progression Spreadsheets were visible on any workout page. No active habits listed for any of the 5. No meal plans attached to any.",
+ "clients": [
+  {
+   "name": "Amy Brantner",
+   "client_id": 3316287,
+   "email_client_profile": "amybapf@gmail.com",
+   "email_trainer_profile": "fitbodybyamy@gmail.com",
+   "assigned_trainer": "Amy Brantner",
+   "status": "active",
+   "program": {
+    "name": "Amy's program",
+    "dates": "11 May 2020 - 13 Jan 2027",
+    "type": "custom (client program, not a Master Program)",
+    "phase": "Lean Build Dec26",
+    "phase_id": 40107221,
+    "phase_dates": "10 Dec 2026 - 13 Jan 2027",
+    "weeks": 5
+   },
+   "current_week_schedule": {
+    "Mon 21 Dec": "BBB5x Upper1P19",
+    "Tue 22 Dec": "BBB5x Lower1P19",
+    "Wed 23 Dec": null,
+    "Thu 24 Dec": "BBB5x Lower2P19",
+    "Fri 25 Dec": "BBB5x Upper2P19",
+    "Sat 26 Dec": "BBB5x Lower3P19",
+    "Sun 27 Dec": null
+   },
+   "workouts": [
+    {
+     "name": "BBB5x Lower1P19",
+     "type": "Regular workout",
+     "estimated": "45 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Dynamic Hip Flexor Stretch",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 1
+      },
+      {
+       "name": "Thread the Needle Alternating Back Stretch",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 2
+      },
+      {
+       "name": "Straight Leg Windshield Wiper",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 3
+      },
+      {
+       "name": "Side Plank Hip Thrust",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 4
+      },
+      {
+       "name": "Barbell Back Squat",
+       "target": "1 set x 8",
+       "sets": "1 set x 8",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Barbell Back Squat",
+       "target": "1 set x 6",
+       "sets": "1 set x 6",
+       "rest": "2 min",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Barbell Back Squat",
+       "target": "1 set x 4",
+       "sets": "1 set x 4",
+       "rest": "2 min",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "DB Romanian Deadlift",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Standing Hip Thrust",
+       "target": "3 sets x 15 (pulse at top)",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "Machine Seated Leg Extension",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 10
+      },
+      {
+       "name": "Hip Abductor Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 11
+      },
+      {
+       "name": "Jackknife Situp",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "30 sec",
+       "group": null,
+       "order": 12
+      }
+     ]
+    },
+    {
+     "name": "BBB5x Lower2P19",
+     "type": "Regular workout",
+     "estimated": "40 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Cat to Cow",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 1
+      },
+      {
+       "name": "Side Lying Thoracic Rotation",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 2
+      },
+      {
+       "name": "Side Plank Hip Thrust",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 3
+      },
+      {
+       "name": "Landmine Split Squat",
+       "target": "1 set x 10",
+       "sets": "1 set x 10",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Landmine Split Squat",
+       "target": "1 set x 8",
+       "sets": "1 set x 8",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Landmine Split Squat",
+       "target": "1 set x 6",
+       "sets": "1 set x 6",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Barbell Hip Thrust",
+       "target": "3 sets x 8-12",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Machine Seated Leg Curl",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Machine Glute Kickback",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "Bench Reverse Crunch",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 10
+      }
+     ]
+    },
+    {
+     "name": "BBB5x Lower3P19",
+     "type": "Regular workout",
+     "estimated": "45 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Bird Dog",
+       "target": "6",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 1
+      },
+      {
+       "name": "Side Plank Hip Thrust",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 2
+      },
+      {
+       "name": "Bodyweight Alternating Cossack Squat",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 3
+      },
+      {
+       "name": "90-90 Hip Switch",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 4
+      },
+      {
+       "name": "SquatMax MD - Glute dominant",
+       "target": "1 set x 8",
+       "sets": "1 set x 8",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "SquatMax MD - Glute dominant",
+       "target": "1 set x 6",
+       "sets": "1 set x 6",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "SquatMax MD - Glute dominant",
+       "target": "1 set x 4",
+       "sets": "1 set x 4",
+       "rest": "90 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "RFE Romanian Deadlift",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Barbell Hip Thrust",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "Nordic Curl Freak Athlete",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 10
+      },
+      {
+       "name": "Lateral Split Squat",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 11
+      },
+      {
+       "name": "Decline Crunch",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 12
+      }
+     ]
+    },
+    {
+     "name": "BBB5x Upper1P19",
+     "type": "Regular workout",
+     "estimated": "41 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Mini Band Wall Slides",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 1
+      },
+      {
+       "name": "Reverse Dislocates",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 2
+      },
+      {
+       "name": "Mini Band External Rotation",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 3
+      },
+      {
+       "name": "Barbell Bench Press",
+       "target": "3 sets x 5",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Wide Grip Lat Pulldown",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Machine Seated Shoulder Press",
+       "target": "3 sets x 5",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Cable Bent Over Row",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Bicep Pulse",
+       "target": "2 sets x 15-20",
+       "sets": "2",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Dual Tricep Kickback",
+       "target": "2 sets x 10",
+       "sets": "2",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      }
+     ]
+    },
+    {
+     "name": "BBB5x Upper2P19",
+     "type": "Regular workout",
+     "estimated": "48 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Mini Band Wall Slides",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 1
+      },
+      {
+       "name": "Reverse Dislocates",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 2
+      },
+      {
+       "name": "Mini Band External Rotation with Scoop",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 3
+      },
+      {
+       "name": "Barbell Bench Press",
+       "target": "3 sets x 5 (1-3-1)",
+       "sets": "3",
+       "rest": "2 min",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Lat Machine Straight Arm Pulldown",
+       "target": "3 sets x 8",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Incline Bench Press",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Suspension Low Row",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Dumbbell Lateral Raise",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Kettlebell Upright Row",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      }
+     ]
+    }
+   ],
+   "nutrition": {
+    "calories": 1645,
+    "protein": "35% (144g)",
+    "carbs": "27% (111g)",
+    "fat": "38% (69g)",
+    "meal_plan": null,
+    "meal_workflow": "MyFitnessPal",
+    "water_goal": "100 oz",
+    "steps_goal": 10000,
+    "other_goals": [
+     "Body Fat % - 14"
+    ]
+   },
+   "habits": [],
+   "trainer_notes": [
+    "8/8 - reverse diet. Increase to 1800 calories 145p, 120 carbs and 82 fat. 2 24 hour fasting days and 2300 calories on Saturdays. (8 Aug 2025)"
+   ]
+  },
+  {
+   "name": "Katie Hornberger",
+   "client_id": 16877365,
+   "email_client_profile": "katie@apfwellness.com",
+   "assigned_trainer": "Katie Hornberger",
+   "status": "active",
+   "program": {
+    "name": "Katie's program",
+    "dates": "6 Mar 2024 - 3 Jan 2027",
+    "type": "custom",
+    "phase": "nov dec 26",
+    "phase_id": 39802115,
+    "phase_dates": "16 Nov 2026 - 3 Jan 2027",
+    "weeks": 7
+   },
+   "current_week_schedule": {
+    "Mon 21 Dec": "Lower 1; GHL",
+    "Tue 22 Dec": null,
+    "Wed 23 Dec": null,
+    "Thu 24 Dec": "Accountability Check (check-in)",
+    "Fri 25 Dec": null,
+    "Sat 26 Dec": null,
+    "Sun 27 Dec": null
+   },
+   "schedule_note": "Recent weeks were not on a fixed weekday pattern (e.g. Dec 9 Lower 2 GQ, Dec 10 Total upper, Dec 11 Lower 3 Glute Shape, Dec 12 BBB5x Upper1P18, Dec 14 Lower 1; GHL, Dec 16 Lower 2 GQ, Dec 19 Lower 3 Glute Shape, Dec 21 Lower 1; GHL).",
+   "workouts": [
+    {
+     "name": "BBB5x Upper1P18",
+     "type": "Regular workout",
+     "estimated": "43 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Mini Band Wall Slides",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 1
+      },
+      {
+       "name": "Reverse Dislocates",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 2
+      },
+      {
+       "name": "Mini Band External Rotation",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets",
+       "order": 3
+      },
+      {
+       "name": "Barbell Bench Press",
+       "target": "3 sets x 8",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Chin Up",
+       "target": "3 sets x 3",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Seated Arnold Press",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Reverse Grip Barbell Row",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Dumbbell Concentration Curl",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Dumbbell Skull Crusher",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      }
+     ]
+    },
+    {
+     "name": "Lower 1; GHL",
+     "type": "Regular workout",
+     "estimated": "48 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Standing Hip Thrust",
+       "target": "3 sets x 8-10 1/3/1",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Barbell Deficit Split Squat",
+       "target": "3 sets x 8 each leg",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Machine Lying Leg Curl",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Wall Supported Romanian Deadlift",
+       "target": "15",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 4
+      },
+      {
+       "name": "Single Leg Cable Romanian Deadlift",
+       "target": "smash the bug variation 15 each leg",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 5
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Weighted Hip Airplane",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 7
+      }
+     ]
+    },
+    {
+     "name": "Lower 2 GQ",
+     "type": "Regular workout",
+     "estimated": "43 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Hack Squat",
+       "target": "3 sets x 10-12 - use the powertech as well",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Pause Leg Press",
+       "target": "3 sets x 10- single leg press on the glute kick back machine",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Kettlebell Racked Walking Lunges",
+       "target": "3 sets x 30 sec each",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Machine Seated Leg Extension",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Bridged Machine Seated Hip Abduction",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      }
+     ]
+    },
+    {
+     "name": "Lower 3 Glute Shape",
+     "type": "Regular workout",
+     "estimated": "45 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Tempo Deadlift",
+       "target": "3 sets x 6 reps 4/1/4",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Barbell Hip Thrust w/Hip Thrust Pad",
+       "target": "3 sets x 6 reps then a 10-12 second hold. use this pad and really get a full extension",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Supported Step Up",
+       "target": "3 sets x 12- ASK KATIE FOR DEMO OF THESE I want them flying single leg",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Wall Supported Glute Squat",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 10- go heavier than earlier in the week",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Reverse Adductor Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      }
+     ]
+    },
+    {
+     "name": "Total upper",
+     "type": "Regular workout",
+     "estimated": "51 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Powertec Chest Press",
+       "target": "3 sets x 6-8",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Lat Pulldown Machine Wide Grip",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Inverted Row",
+       "target": "3 sets x AMRAP",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Chest Supported Ys",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Seated Bicep Curl",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Skull Crusher",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 6
+      },
+      {
+       "name": "1.5 Side Lateral Raise",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 7
+      },
+      {
+       "name": "Dumbbell Bench Deadbug Pullover",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 8
+      }
+     ]
+    }
+   ],
+   "nutrition": {
+    "calories": 1850,
+    "protein": "30% (139g)",
+    "carbs": "25% (116g)",
+    "fat": "45% (93g)",
+    "meal_plan": null,
+    "meal_workflow": "MyFitnessPal"
+   },
+   "habits": []
+  },
+  {
+   "name": "Gregg Brantner",
+   "client_id": 3328696,
+   "email": null,
+   "email_note": "not captured (profile dialog digits were stripped by page animation); assigned trainer not captured",
+   "status": "active",
+   "program": {
+    "name": "Gregg's program",
+    "dates": "11 May 2020 - 30 Dec 2026",
+    "type": "custom",
+    "phase": "Strengh Nov26",
+    "phase_id": 39917241,
+    "phase_dates": "26 Nov 2026 - 30 Dec 2026",
+    "weeks": 5
+   },
+   "current_week_schedule": {
+    "Mon 21 Dec": "Upper 1",
+    "Tue 22 Dec": "Lower 2",
+    "Wed 23 Dec": "Running (cardio)",
+    "Thu 24 Dec": "Upper 2",
+    "Fri 25 Dec": "Lower 1",
+    "Sat 26 Dec": "Upper 3",
+    "Sun 27 Dec": null
+   },
+   "workouts": [
+    {
+     "name": "Lower 1",
+     "type": "Regular workout",
+     "estimated": "1h 2m",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Rowing",
+       "target": "3 min, Rower 3 min, round 1 only",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "Glute Bridge",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Box Squat",
+       "target": "10 - bodyweight to box",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Standing Hip Circle",
+       "target": "8/side",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 4
+      },
+      {
+       "name": "Quad Squat on SquatMax",
+       "target": "3 sets x 8-12 - controlled depth, no pain",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Seated Leg Press",
+       "target": "3 sets x 10-12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Machine Seated Leg Curl",
+       "target": "3 sets x 10-12",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Barbell Hip Thrust",
+       "target": "3 sets x 10-12 - padded bar across hips; Titan glute kickback OK as alternative",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Dumbbell Step Up",
+       "target": "2 sets x 8/leg - light DBs or holding rail",
+       "sets": "2",
+       "rest": "60 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "Leg Press Machine Calf Raise",
+       "target": "3 sets x 12-15",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 10
+      },
+      {
+       "name": "PD Backward Walk + Alphabet",
+       "target": "20 m - A-Z, round 2 Z-A",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 30 sec)",
+       "order": 11
+      },
+      {
+       "name": "PD Agility Ladder In-In-Out-Out",
+       "target": "3 passes",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 30 sec)",
+       "order": 12
+      },
+      {
+       "name": "PD 90/90 Hip Switch",
+       "target": "8/side",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 30 sec)",
+       "order": 13
+      }
+     ]
+    },
+    {
+     "name": "Lower 2",
+     "type": "Regular workout",
+     "estimated": "1h 3m",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Rowing",
+       "target": "3 min, Rower 3 min, round 1 only",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "Bird Dog",
+       "target": "8/side",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Mini Band Lateral Squat Walk (Knees)",
+       "target": "10/side - lateral band walk",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Glute Bridge",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 4
+      },
+      {
+       "name": "Seated Leg Press",
+       "target": "3 sets x 10-12 - feet high and wide",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Quad Squat on SquatMax",
+       "target": "3 sets x 8-10 - pause at bottom",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Dumbbell Romanian Deadlift",
+       "target": "3 sets x 10 - light, to mid-shin; neutral spine, straps OK",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Machine Seated Leg Extension",
+       "target": "3 sets x 12-15",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Cable Standing Hip Abductions",
+       "target": "3 sets x 15/side - ankle strap",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "Cable Pallof Press",
+       "target": "3 sets x 10/side",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 10
+      },
+      {
+       "name": "PD Clock Lunges",
+       "target": "2 rounds of the clock per leg",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 11
+      },
+      {
+       "name": "PD Dual-Task Category Walk",
+       "target": "20 m each way",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 12
+      },
+      {
+       "name": "PD Figure-8 Walk with Head Turns",
+       "target": "2 laps each way",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 13
+      },
+      {
+       "name": "PD Cossack Squat",
+       "target": "6/side",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 14
+      }
+     ]
+    },
+    {
+     "name": "Upper 1",
+     "type": "Regular workout",
+     "estimated": "54 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Band Pull-Apart",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "Wall Angel",
+       "target": "10 - wall slide",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Arm Circle",
+       "target": "30 sec, 10 each way - big arm circles",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Hammer Strength Chest Press",
+       "target": "3 sets x 8-12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Dumbbell Seated Shoulder Press",
+       "target": "3 sets x 8-10 - neutral grip, back supported",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Incline Bench Press",
+       "target": "3 sets x 10-12 - neutral grip",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Cable Lateral Raise",
+       "target": "3 sets x 12-15",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Cable Rope Tricep Extension",
+       "target": "3 sets x 12-15 - rope triceps pushdown",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "High Plank",
+       "target": "3 sets x 30 sec each, 20-30s - on hands, no forearm planks",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "PD Tennis Ball Hand-to-Hand Toss",
+       "target": "30s, then 30s counting back by 3s",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 10
+      },
+      {
+       "name": "PD Finger Opposition Speed Taps",
+       "target": "30s",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 11
+      },
+      {
+       "name": "PD Open Book Thoracic Rotation",
+       "target": "8/side",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 12
+      }
+     ]
+    },
+    {
+     "name": "Upper 2",
+     "type": "Regular workout",
+     "estimated": "53 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Band Pull-Apart",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "Band Face Pulls",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Cat to Cow",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Tall Kneeling Pulldown",
+       "target": "3 sets x 8-12 - neutral/close grip; pull to chin only, straps OK",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Dumbbell Incline Bench Row",
+       "target": "3 sets x 10-12 - chest-supported DB row",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Cable Standing Close Grip Row",
+       "target": "3 sets x 10-12 - neutral grip",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Cable Standing Rear Delt Crossover",
+       "target": "3 sets x 12-15",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Cable Rope Face Pull",
+       "target": "3 sets x 12-15",
+       "sets": "3",
+       "rest": "45 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Dumbbell Hammer Curl",
+       "target": "2 sets x 12 - light; left arm stops short of full bend; skip if tingling",
+       "sets": "2",
+       "rest": "45 sec",
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "PD Carioca + Count Back by 3s",
+       "target": "15 m each way",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 10
+      },
+      {
+       "name": "PD Tennis Ball Floor Bounce Cross-Catch",
+       "target": "10 alternating",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 11
+      },
+      {
+       "name": "PD Coin Rotation",
+       "target": "30s/hand",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 12
+      },
+      {
+       "name": "PD World's Greatest Stretch",
+       "target": "5/side",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 13
+      }
+     ]
+    },
+    {
+     "name": "Upper 3",
+     "type": "Regular workout",
+     "estimated": "49 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Band Pull-Apart",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "Band External Shoulder Rotation",
+       "target": "12/side",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Arm Circle",
+       "target": "30 sec, 10 - big arm circles",
+       "sets": null,
+       "rest": null,
+       "group": "Circuit 2 rounds (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Machine Incline Chest Press",
+       "target": "3 sets x 10-12 - neutral grip; Powertec",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Cable Kneeling Single Arm Lat Pulldown",
+       "target": "3 sets x 8-10/side - neutral grip, straps OK",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Cable Single Arm Kneeling Press",
+       "target": "3 sets x 8/side - half-kneeling",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Single Arm Cable Row",
+       "target": "3 sets x 10/side - neutral grip",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Dumbbell Shrug",
+       "target": "2 sets x 12 - keep left arm light, straps OK",
+       "sets": "2",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Deadbug",
+       "target": "30 sec, 8/side",
+       "sets": "30 sec, 8/side",
+       "rest": null,
+       "group": null,
+       "order": 9
+      },
+      {
+       "name": "PD Alternate-Hand Tennis Ball Wall Toss",
+       "target": "30s",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 10
+      },
+      {
+       "name": "PD Backward Treadmill Walk + Count by 7s",
+       "target": "60s",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 11
+      },
+      {
+       "name": "PD Skater Hop to Stick",
+       "target": "6/side",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets",
+       "order": 12
+      },
+      {
+       "name": "PD 5 Minute Dexterity",
+       "target": "1 set",
+       "sets": "1 set",
+       "rest": null,
+       "group": null,
+       "order": 13
+      }
+     ]
+    }
+   ],
+   "nutrition": {
+    "calories": 2251,
+    "protein": "30.93% (174g)",
+    "carbs": "38% (214g)",
+    "fat": "31% (78g)",
+    "meal_plan": null
+   },
+   "habits": []
+  },
+  {
+   "name": "Leah Hofacker",
+   "client_id": 31500060,
+   "email_client_profile": "leah@liftedlifewithleah.com (digits partially unverified due to page animation)",
+   "email_trainer_profile": "leah.hofacker@gmail.com",
+   "assigned_trainer": "Katie Hornberger",
+   "status": "active",
+   "program": {
+    "name": "Leah's program",
+    "dates": "29 Sep 2026 - 25 Jan 2027",
+    "type": "custom",
+    "phase": "Dec -Jan",
+    "phase_id": 40170551,
+    "phase_dates": "15 Dec 2026 - 25 Jan 2027",
+    "weeks": 6
+   },
+   "current_week_schedule": {
+    "Mon 21 Dec": "Walking (logged)",
+    "Tue 22 Dec": null,
+    "Wed 23 Dec": null,
+    "Thu 24 Dec": "Accountability Check + Check-in Form",
+    "Fri 25 Dec": null,
+    "Sat 26 Dec": null,
+    "Sun 27 Dec": null
+   },
+   "schedule_note": "No workouts scheduled after Dec 20 in the calendar view. Previous week: Dec 15 Fullbody1 BBBP9, Dec 16 Fullbody2 BBBP9, Dec 18 Fullbody3 BBBP9, Dec 20 Fullbody4 BBBP9.",
+   "workouts": [
+    {
+     "name": "Fullbody1 BBBP9",
+     "type": "Regular workout",
+     "estimated": "53 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Weighted Cossack Squat",
+       "target": "8 each side",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 60 sec)",
+       "order": 1
+      },
+      {
+       "name": "3 Way Calf Raise",
+       "target": "6 each leg",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 60 sec)",
+       "order": 2
+      },
+      {
+       "name": "Serratus Wall Slide w/Foam Roller",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 60 sec)",
+       "order": 3
+      },
+      {
+       "name": "Hip Circle Lateral Band Walk",
+       "target": "15 each way",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 60 sec)",
+       "order": 4
+      },
+      {
+       "name": "Barbell Back Squat",
+       "target": "3 sets x 5",
+       "sets": "3",
+       "rest": "2 min",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Pause Bench Press",
+       "target": "3 sets x 5 (1-3-1 tempo)",
+       "sets": "3",
+       "rest": "2 min",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Underhand Grip Lat Pulldown",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 7
+      },
+      {
+       "name": "Barbell Romanian Deadlift",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 8
+      },
+      {
+       "name": "Hip Airplane",
+       "target": "15",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 9
+      },
+      {
+       "name": "Pilates - Ipsilateral Dead Bug with Ball",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 10
+      }
+     ]
+    },
+    {
+     "name": "Fullbody2 BBBP9",
+     "type": "Regular workout",
+     "estimated": "51 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Dynamic Hip Flexor Stretch",
+       "target": "8 each leg",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 1
+      },
+      {
+       "name": "Thread the Needle Glute Stretch",
+       "target": "10 each arm",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 2
+      },
+      {
+       "name": "Standing Glute Squeeze",
+       "target": "30 sec, 30 seconds",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 3
+      },
+      {
+       "name": "Standing Hip Thrust",
+       "target": "3 sets x 8",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Sissy Squat/Sissy Pad",
+       "target": "15- can hold a weight like a goblet",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Decline Bench Chest Fly",
+       "target": "10 reps",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 6
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 7
+      },
+      {
+       "name": "Cable Seated Row",
+       "target": "3 sets x 12 reps",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 8
+      },
+      {
+       "name": "Hip Supported SL Romanian Deadlift",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 30 sec)",
+       "order": 9
+      },
+      {
+       "name": "Mini Band Side Lying Hip Abduction",
+       "target": "20 reps",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 30 sec)",
+       "order": 10
+      },
+      {
+       "name": "Elbow Plank Reach",
+       "target": "3 sets x 10 reps",
+       "sets": "3",
+       "rest": "60 sec",
+       "group": null,
+       "order": 11
+      }
+     ]
+    },
+    {
+     "name": "Fullbody3 BBBP9",
+     "type": "Regular workout",
+     "estimated": "48 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Toe Touch Progression Toes Up",
+       "target": "10 each way",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 1
+      },
+      {
+       "name": "Serratus Wall Slide w/Foam Roller",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 2
+      },
+      {
+       "name": "Forward Leg Swing",
+       "target": "10 each leg",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 3
+      },
+      {
+       "name": "Forward Leg Swing",
+       "target": "10 each leg",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 4
+      },
+      {
+       "name": "Box Squat",
+       "target": "3 sets x 5",
+       "sets": "3",
+       "rest": "2 min",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Barbell Bench Press",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 6
+      },
+      {
+       "name": "Machine Lying Leg Curl",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 7
+      },
+      {
+       "name": "Wide Grip Lat Pulldown",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 8
+      },
+      {
+       "name": "Barbell Hip Thrust w/Hip Thrust Pad",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 9
+      },
+      {
+       "name": "Cable Leg Abduction",
+       "target": "20",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 10
+      },
+      {
+       "name": "Side Plank Clam Raise",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 11
+      }
+     ]
+    },
+    {
+     "name": "Fullbody4 BBBP9",
+     "type": "Regular workout",
+     "estimated": "41 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Dynamic Hip Flexor Stretch",
+       "target": "8 each leg",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 1
+      },
+      {
+       "name": "Thread the Needle Glute Stretch",
+       "target": "10 each arm",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 2
+      },
+      {
+       "name": "Standing Glute Squeeze",
+       "target": "30 sec, 30 sec",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 2 sets (rest 30 sec)",
+       "order": 3
+      },
+      {
+       "name": "Single Leg Hip Thruster with Barbell",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 4
+      },
+      {
+       "name": "Overhead Press on Powertec",
+       "target": "8",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 5
+      },
+      {
+       "name": "Machine Seated Leg Extension",
+       "target": "12",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 6
+      },
+      {
+       "name": "Low to High Face Pull",
+       "target": "15",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 60 sec)",
+       "order": 7
+      },
+      {
+       "name": "Cable Glute Kickback",
+       "target": "15",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 8
+      },
+      {
+       "name": "Cable Standing Hip Abductions",
+       "target": "10",
+       "sets": null,
+       "rest": null,
+       "group": "Superset of 3 sets (rest 90 sec)",
+       "order": 9
+      },
+      {
+       "name": "Brace",
+       "target": "3 sets x 30 sec each",
+       "sets": "3",
+       "rest": "30 sec",
+       "group": null,
+       "order": 10
+      }
+     ]
+    }
+   ],
+   "nutrition": {
+    "calories": 1906,
+    "protein": "32% (152g)",
+    "carbs": "33% (157g)",
+    "fat": "35% (74g)",
+    "meal_plan": null,
+    "meal_workflow": "In App / Full Meal Tracking"
+   },
+   "habits": []
+  },
+  {
+   "name": "La Shara Davis (LaShara)",
+   "client_id": 17321414,
+   "email_trainer_profile": "lasharadaviscpt@gmail.com",
+   "assigned_trainer": null,
+   "status": "active",
+   "program": {
+    "name": "La Shara's program",
+    "dates": "25 Jul 2024 - 27 Dec 2026",
+    "type": "custom",
+    "phase": "Wellness build 4",
+    "phase_id": 39801984,
+    "phase_dates": "16 Nov 2026 - 27 Dec 2026",
+    "weeks": 6
+   },
+   "current_week_schedule": {
+    "Mon 21 Dec": "Total upper",
+    "Tue 22 Dec": "Lower 2 GQ",
+    "Wed 23 Dec": null,
+    "Thu 24 Dec": "Lower 3 Glute Shape + Accountability Check",
+    "Fri 25 Dec": null,
+    "Sat 26 Dec": null,
+    "Sun 27 Dec": null
+   },
+   "schedule_note": "Pattern: Sun Lower 1; GHL, Mon Total upper, Tue Lower 2 GQ, Thu Lower 3 Glute Shape (Dec 20-24).",
+   "workouts": [
+    {
+     "name": "Lower 1; GHL",
+     "type": "Regular workout",
+     "estimated": "48 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Banded Barbell Hip Thrust",
+       "target": "3 sets x 8-10 1/3/1",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Barbell Deficit Split Squat",
+       "target": "3 sets x 8 each leg",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Machine Lying Leg Curl",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Wall Supported Romanian Deadlift",
+       "target": "15",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 4
+      },
+      {
+       "name": "Single Leg Cable Romanian Deadlift",
+       "target": "smash the bug variation 15 each leg",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 5
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      },
+      {
+       "name": "Weighted Hip Airplane",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 7
+      }
+     ]
+    },
+    {
+     "name": "Lower 2 GQ",
+     "type": "Regular workout",
+     "estimated": "43 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Hack Squat",
+       "target": "3 sets x 10-12 - use the powertech as well",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Pause Leg Press",
+       "target": "3 sets x 10- single leg press on the glute kick back machine",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Kettlebell Racked Walking Lunges",
+       "target": "3 sets x 30 sec each",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Machine Seated Leg Extension",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Cable Spanish squat",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Bridged Machine Seated Hip Abduction",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      }
+     ]
+    },
+    {
+     "name": "Lower 3 Glute Shape",
+     "type": "Regular workout",
+     "estimated": "45 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Tempo Deadlift",
+       "target": "3 sets x 6 reps 4/1/4",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Barbell Hip Thrust w/Hip Thrust Pad",
+       "target": "3 sets x 6 reps then a 10-12 second hold. use this pad and really get a full extension",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Supported Step Up",
+       "target": "3 sets x 12- ASK KATIE FOR DEMO OF THESE I want them flying single leg",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Wall Supported Glute Squat",
+       "target": "3 sets x 15",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Lateral Kickout on Glute Kickback Machine",
+       "target": "3 sets x 10- go heavier than earlier in the week",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 5
+      },
+      {
+       "name": "Reverse Adductor Machine",
+       "target": "3 sets x 20",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 6
+      }
+     ]
+    },
+    {
+     "name": "Total upper",
+     "type": "Regular workout",
+     "estimated": "51 min",
+     "instruction": null,
+     "progression_spreadsheet": null,
+     "exercises": [
+      {
+       "name": "Powertec Chest Press",
+       "target": "3 sets x 6-8",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 1
+      },
+      {
+       "name": "Lat Pulldown Machine Wide Grip",
+       "target": "3 sets x 10",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 2
+      },
+      {
+       "name": "Inverted Row",
+       "target": "3 sets x AMRAP",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 3
+      },
+      {
+       "name": "Chest Supported Ys",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 4
+      },
+      {
+       "name": "Seated Bicep Curl",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 5
+      },
+      {
+       "name": "Dumbbell Skull Crusher",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 6
+      },
+      {
+       "name": "1.5 Side Lateral Raise",
+       "target": "8",
+       "sets": null,
+       "rest": "90 sec after superset",
+       "group": "Superset of 3 sets",
+       "order": 7
+      },
+      {
+       "name": "Dumbbell Bench Deadbug Pullover",
+       "target": "3 sets x 12",
+       "sets": "3",
+       "rest": "90 sec",
+       "group": null,
+       "order": 8
+      }
+     ]
+    }
+   ],
+   "nutrition": {
+    "calories": 2308,
+    "protein": "32% (185g)",
+    "carbs": "32% (185g)",
+    "fat": "36% (92g)",
+    "meal_plan": null
+   },
+   "habits": []
+  }
+ ]
+}

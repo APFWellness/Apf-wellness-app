@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+:root {
+  --charcoal: #111111;
+  --cream: #f6f2ec;
+  --blush: #e8a6a6;
+  --blush-deep: #c97b7b;
+  --ink: #1c1c1c;
+  --muted: #6b645c;
+  --card: #ffffff;
+  --line: #e7e0d6;
+  --ok: #2f6f4e;
+  --warn: #9a5b12;
+  --risk: #9b2c2c;
+}
+
+@theme inline {
+  --color-charcoal: var(--charcoal);
+  --color-cream: var(--cream);
+  --color-blush: var(--blush);
+  --color-ink: var(--ink);
+  --font-sans: var(--font-nunito);
+  --font-display: var(--font-fraunces);
+  --font-editorial: var(--font-cormorant);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  min-height: 100%;
+  background: var(--cream);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-nunito), "Nunito Sans", sans-serif;
+}
+
+h1, h2, h3, .display {
+  font-family: var(--font-fraunces), Fraunces, serif;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+.tap {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 10px 30px rgba(17, 17, 17, 0.04);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--charcoal);
+  color: white;
+}
+
+.btn-blush {
+  background: var(--blush);
+  color: var(--charcoal);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--charcoal);
+  border: 1px solid var(--line);
+}
+
+.field {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: white;
+  color: var(--ink);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.safe-bottom {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}

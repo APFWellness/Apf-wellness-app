@@ -1,0 +1,1778 @@
+{
+  "source": "https://apfwellness.trainerize.com (Master Libraries > Programs > Shared)",
+  "exported_read_only": true,
+  "programs": [
+    {
+      "name": "BBB Gym Full Body",
+      "program_id": 3031151,
+      "total_weeks": 44,
+      "description": "Perfect for Body Builders or anyone looking for an all over toned body. But they have less time.",
+      "phase_name": "11",
+      "phase_id": 40053325,
+      "note": "Latest phase (11 of 11). Scheduled days not visible: calendar view only loads weeks 1-6.",
+      "phase_duration": "4 weeks",
+      "workouts": [
+        {
+          "workout_id": 236507201,
+          "name": "Fullbody1 BBBP11",
+          "est_duration_min": 52,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Dynamic Hip Flexor Stretch",
+              "sets": 2,
+              "reps_or_time": "8 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Thread the Needle Alternating Back Stretch",
+              "sets": 2,
+              "reps_or_time": "8 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Bent Knee Windshield Wiper",
+              "sets": 2,
+              "reps_or_time": "10 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Standing Glute Squeeze",
+              "sets": 2,
+              "reps_or_time": "30 sec",
+              "rest_seconds": 60,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Barbell Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "12, 10, 8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Chin Up",
+              "sets": 3,
+              "reps_or_time": "AMRAP",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Glute Bias Leg Press",
+              "sets": 3,
+              "reps_or_time": "12, 10, 8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Pause Bench Press",
+              "sets": 3,
+              "reps_or_time": "6 - 1-second pause at the bottom",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Barbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Hip Airplane",
+              "sets": 2,
+              "reps_or_time": "15",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Machine Seated Leg Curl",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236507484,
+          "name": "Fullbody2 BBBP11",
+          "est_duration_min": 50,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Cat to Cow",
+              "sets": 3,
+              "reps_or_time": "10 each way",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Supine Hip Flexion Hold",
+              "sets": 3,
+              "reps_or_time": "8 each way",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Hip Circle Lateral Band Walk",
+              "sets": 3,
+              "reps_or_time": "10 each way",
+              "rest_seconds": 60,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Dumbbell Single Leg Deadlift",
+              "sets": 3,
+              "reps_or_time": "10 each leg",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Underhand Grip Lat Pulldown",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Bulgarian Split Squat",
+              "sets": 2,
+              "reps_or_time": "10 each leg",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Incline Bench Press",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Barbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Machine Glute Kickback",
+              "sets": 2,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Machine Lying Leg Curl",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236507656,
+          "name": "Fullbody3 BBBP11",
+          "est_duration_min": 50,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Bird Dog",
+              "sets": 2,
+              "reps_or_time": "6 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Wall Angel",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Forward Leg Swing",
+              "sets": 2,
+              "reps_or_time": "12 each leg",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Lateral Leg Swing",
+              "sets": 2,
+              "reps_or_time": "12 each way",
+              "rest_seconds": 60,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Barbell Straight Leg Deadlift",
+              "sets": 3,
+              "reps_or_time": "12, 10, 8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Weighted Chin Up",
+              "sets": 3,
+              "reps_or_time": "1",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Box Squat",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Barbell Overhead Press",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Single Leg Foot Elevated Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "12 each leg",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Cable Pull Through",
+              "sets": 2,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Nordic Hamstring Curl",
+              "sets": 2,
+              "reps_or_time": "3",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236507793,
+          "name": "Fullbody4 BBBP11",
+          "est_duration_min": 50,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Dynamic Hip Flexor Stretch",
+              "sets": 2,
+              "reps_or_time": "8 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Thread the Needle Alternating Back Stretch",
+              "sets": 2,
+              "reps_or_time": "8 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Bent Knee Windshield Wiper",
+              "sets": 2,
+              "reps_or_time": "10 each side",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Standing Glute Squeeze",
+              "sets": 2,
+              "reps_or_time": "30 sec",
+              "rest_seconds": 60,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Pause Deadlift",
+              "sets": 3,
+              "reps_or_time": "6",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Cable Straight Arm Lat Pulldown",
+              "sets": 3,
+              "reps_or_time": "15",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Sumo Squat",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Machine Seated Chest Fly",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Lateral Kickout on Glute Kickback Machine",
+              "sets": 3,
+              "reps_or_time": "15",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Hip Abductor Machine",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        }
+      ],
+      "workout_count": 4,
+      "exercise_count": 42
+    },
+    {
+      "name": "BBB Gym Program 5x plan",
+      "program_id": 3013206,
+      "total_weeks": 76,
+      "description": "Perfect for Body Builders or anyone looking for an all over toned body.",
+      "phase_name": "19",
+      "phase_id": 40106927,
+      "note": "Latest phase (19). Earlier phases schedule Lower1/Upper1/Lower2/Upper2/Lower3 on days 1-5 of each week; latest phase schedule not visible (calendar view only loads weeks 1-6).",
+      "phase_duration": "4 weeks",
+      "workouts": [
+        {
+          "workout_id": 236820994,
+          "name": "BBB5x Lower1P19",
+          "est_duration_min": 45,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Dynamic Hip Flexor Stretch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Thread the Needle Alternating Back Stretch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Straight Leg Windshield Wiper",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Side Plank Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Barbell Back Squat",
+              "sets": 1,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Barbell Back Squat",
+              "sets": 1,
+              "reps_or_time": "6",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Barbell Back Squat",
+              "sets": 1,
+              "reps_or_time": "4",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "DB Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Standing Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "15 (pulse at top)",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Machine Seated Leg Extension",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Hip Abductor Machine",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 12,
+              "name": "Jackknife Situp",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 30,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236820990,
+          "name": "BBB5x Lower2P19",
+          "est_duration_min": 40,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Cat to Cow",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Side Lying Thoracic Rotation",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Side Plank Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Landmine Split Squat",
+              "sets": 1,
+              "reps_or_time": "10",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Landmine Split Squat",
+              "sets": 1,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Landmine Split Squat",
+              "sets": 1,
+              "reps_or_time": "6",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Barbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "8-12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Machine Seated Leg Curl",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Machine Glute Kickback",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Bench Reverse Crunch",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236820993,
+          "name": "BBB5x Lower3P19",
+          "est_duration_min": 66,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Bird Dog",
+              "sets": 2,
+              "reps_or_time": "6",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Side Plank Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Bodyweight Alternating Cossack Squat",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "90-90 Hip Switch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Stationary Lunge Squat Max Md",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "SquatMax MD - Glute dominant",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "SquatMax MD - Glute dominant",
+              "sets": 3,
+              "reps_or_time": "6",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "SquatMax MD - Glute dominant",
+              "sets": 3,
+              "reps_or_time": "4",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "RFE Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Barbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Nordic Curl Freak Athlete",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 12,
+              "name": "Lateral Split Squat",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 13,
+              "name": "Decline Crunch",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236820989,
+          "name": "BBB5x Upper1P19",
+          "est_duration_min": 41,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Mini Band Wall Slides",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Dislocates",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Mini Band External Rotation",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Barbell Bench Press",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Wide Grip Lat Pulldown",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Machine Seated Shoulder Press",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Cable Bent Over Row",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Bicep Pulse",
+              "sets": 2,
+              "reps_or_time": "15-20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Dual Tricep Kickback",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236820992,
+          "name": "BBB5x Upper2P19",
+          "est_duration_min": 48,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Mini Band Wall Slides",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Dislocates",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Mini Band External Rotation with Scoop",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Barbell Bench Press",
+              "sets": 3,
+              "reps_or_time": "5 (1-3-1)",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Lat Machine Straight Arm Pulldown",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Incline Bench Press",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Suspension Low Row",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Lateral Raise",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Kettlebell Upright Row",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        }
+      ],
+      "workout_count": 5,
+      "exercise_count": 53
+    },
+    {
+      "name": "BBB Home 5x Plan",
+      "program_id": 431000,
+      "total_weeks": 76,
+      "description": "This program heavily utilizes pull up assist bands. We recommend having 2 sets of bands to enable you to perform various bilateral movements. Exercise bands on Amazon.com For banded glute exercises I suggest Hip Circles. Stuck for what to use for weight? Try any of the following; 1 gallon water jugs or washing detergent bottles, 10 lb. bag potato's, onions or apples. If you have a pet, you may like to get some of the 10-15 lb. dry food or litter bags! These sit nicely over your shoulders for exercises like squats and walking lunges etc. Research suggests that in order to elicit a hypertrophic response, we need to create fatigue and stress. Therefore, for our more advanced lifters, you may need to increase the rep range from those that have been suggested in order to achieve the set RIR. You can also modify the level of difficulty by slowing down the rep speed for greater time under tension.",
+      "phase_name": "Phase 19",
+      "phase_id": 40122296,
+      "note": "Latest phase (19). Earlier phases schedule Lower1/Upper1/Lower2/Upper2/Lower3 on days 1-5 plus Walking (cardio) day 6; latest phase schedule not visible (calendar view only loads weeks 1-6).",
+      "phase_duration": "4 weeks",
+      "workouts": [
+        {
+          "workout_id": 236913681,
+          "name": "Lower1 HBBBP19",
+          "est_duration_min": 45,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Dynamic Hip Flexor Stretch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Thread the Needle Alternating Back Stretch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Straight Leg Windshield Wiper",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Side Plank Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 1,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 1,
+              "reps_or_time": "6",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 1,
+              "reps_or_time": "4",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "DB Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Standing Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "15 (pulse at top)",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Banded Quad Extension",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Mini Band Seated Abduction",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 12,
+              "name": "Jackknife Situp",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 30,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236913682,
+          "name": "Lower2 HBBBP19",
+          "est_duration_min": 40,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Cat to Cow",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Side Lying Thoracic Rotation",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Side Plank Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Dumbbell Split Squat",
+              "sets": 1,
+              "reps_or_time": "10",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Split Squat",
+              "sets": 1,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Split Squat",
+              "sets": 1,
+              "reps_or_time": "6",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "8-12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Stability Ball Hamstring Curl with Glute Bridge",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Band Glute Kickback",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Bench Reverse Crunch",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236913683,
+          "name": "Lower3 HBBBP19",
+          "est_duration_min": 66,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Bird Dog",
+              "sets": 2,
+              "reps_or_time": "6",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Side Plank Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Bodyweight Alternating Cossack Squat",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "90-90 Hip Switch",
+              "sets": 2,
+              "reps_or_time": "8",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Stationary Lunge",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 3,
+              "reps_or_time": "6",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Goblet Squat",
+              "sets": 3,
+              "reps_or_time": "4",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Dumbbell Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Stability Ball Hamstring Curl with Glute Bridge",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 12,
+              "name": "Lateral Split Squat",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 13,
+              "name": "Decline Crunch",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236913684,
+          "name": "Upper1 HBBBP19",
+          "est_duration_min": 41,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Mini Band Wall Slides",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Dislocates",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Mini Band External Rotation",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Dumbbell Bench Press",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Banded Lat Pulldown",
+              "sets": 3,
+              "reps_or_time": "10 (wide grip)",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Seated Shoulder Press",
+              "sets": 3,
+              "reps_or_time": "5",
+              "rest_seconds": 90,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "SuperBand Seated Row",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Bicep Pulse",
+              "sets": 2,
+              "reps_or_time": "15-20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Dumbbell Seated Tricep Kickbacks",
+              "sets": 2,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 236913685,
+          "name": "Upper2 HBBBP19",
+          "est_duration_min": 48,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Mini Band Wall Slides",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Dislocates",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Mini Band External Rotation with Scoop",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Dumbbell Bench Press",
+              "sets": 3,
+              "reps_or_time": "5 (1-3-1)",
+              "rest_seconds": 120,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Band Straight Arm Pulldown",
+              "sets": 3,
+              "reps_or_time": "8",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Incline Bench Press",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "SuperBand Seated Row",
+              "sets": 3,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Lateral Raise",
+              "sets": 3,
+              "reps_or_time": "20",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Dumbbell Upright Row",
+              "sets": 3,
+              "reps_or_time": "10",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        }
+      ],
+      "workout_count": 5,
+      "exercise_count": 53
+    },
+    {
+      "name": "BBB Home 4x Fullbody Program",
+      "program_id": 3404412,
+      "total_weeks": 120,
+      "description": null,
+      "phase_name": "12",
+      "phase_id": 27552613,
+      "note": "Latest phase WITH workouts: phase 12 (weeks 45-48). Phases \"Week 49-52\" through \"Week 117-120\" exist but contain no workouts. Earlier phases schedule 4 workouts on days 1,2,4,5 of each week.",
+      "phase_duration": "4 weeks",
+      "workouts": [
+        {
+          "workout_id": 213855141,
+          "name": "Fullbody1 HBBB12",
+          "est_duration_min": 51,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Toe Touch Progression Toes Up",
+              "sets": 3,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Serratus Wall Slide w/Foam Roller",
+              "sets": 3,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Hip Circle Lateral Band Walk",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "20 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 2,
+              "reps_or_time": "12 reps (1-3-1 tempo)",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Seated Shoulder Press",
+              "sets": 3,
+              "reps_or_time": "12 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Bent Over Row",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Bulgarian Split Squat",
+              "sets": 2,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 9,
+              "name": "Dumbbell Single Leg Deadlift",
+              "sets": 2,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Pilates - Ipsilateral Dead Bug with Ball",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 213855548,
+          "name": "Fullbody2 HBBB12",
+          "est_duration_min": 43,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Thread the Needle Glute Stretch",
+              "sets": 2,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Weighted Cossack Squat",
+              "sets": 2,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "3 Way Calf Raise",
+              "sets": 2,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Single Leg Banded Glute Bridge",
+              "sets": 2,
+              "reps_or_time": "15 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Reverse Lunge",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 45,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Forward Lunge Single Arm Press",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 45,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Push Up",
+              "sets": 3,
+              "reps_or_time": "AMRAP",
+              "rest_seconds": 0,
+              "group": "superset #2"
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Pullover",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 45,
+              "group": "superset #2"
+            },
+            {
+              "order": 9,
+              "name": "1.5 Goblet Squat",
+              "sets": 3,
+              "reps_or_time": "15 reps",
+              "rest_seconds": 0,
+              "group": "superset #3"
+            },
+            {
+              "order": 10,
+              "name": "Dumbbell Straight Leg Deadlift",
+              "sets": 3,
+              "reps_or_time": "12 reps",
+              "rest_seconds": 30,
+              "group": "superset #3"
+            },
+            {
+              "order": 11,
+              "name": "BOSU Dome Down Full Plank",
+              "sets": 3,
+              "reps_or_time": "1 min",
+              "rest_seconds": 30,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 213855939,
+          "name": "Fullbody3 HBBB12",
+          "est_duration_min": 45,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Bear Roll",
+              "sets": 2,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Lunge",
+              "sets": 2,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Prone Ankle Squeeze",
+              "sets": 2,
+              "reps_or_time": "6 reps",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Standing Glute Squeeze",
+              "sets": 2,
+              "reps_or_time": "30 seconds",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "20 Pulse at top",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 6,
+              "name": "Dumbbell Hip Thrust",
+              "sets": 3,
+              "reps_or_time": "12 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Push Press",
+              "sets": 3,
+              "reps_or_time": "15 reps",
+              "rest_seconds": 0,
+              "group": "superset #2"
+            },
+            {
+              "order": 8,
+              "name": "Dumbbell Single Arm Row",
+              "sets": 3,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 60,
+              "group": "superset #2"
+            },
+            {
+              "order": 9,
+              "name": "Alternating Single Leg Skater Squat",
+              "sets": 3,
+              "reps_or_time": "15 reps",
+              "rest_seconds": 0,
+              "group": "superset #3"
+            },
+            {
+              "order": 10,
+              "name": "Dumbbell Romanian Deadlift",
+              "sets": 3,
+              "reps_or_time": "12 reps",
+              "rest_seconds": 60,
+              "group": "superset #3"
+            },
+            {
+              "order": 11,
+              "name": "Side Plank",
+              "sets": 3,
+              "reps_or_time": "30 seconds per side",
+              "rest_seconds": 45,
+              "group": null
+            }
+          ]
+        },
+        {
+          "workout_id": 213856339,
+          "name": "Fullbody4 HBBBP12",
+          "est_duration_min": 36,
+          "instruction": null,
+          "scheduled_day": null,
+          "exercises": [
+            {
+              "order": 1,
+              "name": "Bear Roll",
+              "sets": 2,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 2,
+              "name": "Reverse Lunge",
+              "sets": 2,
+              "reps_or_time": "8 reps",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 3,
+              "name": "Prone Ankle Squeeze",
+              "sets": 2,
+              "reps_or_time": "6 reps",
+              "rest_seconds": 0,
+              "group": "superset #1"
+            },
+            {
+              "order": 4,
+              "name": "Standing Glute Squeeze",
+              "sets": 2,
+              "reps_or_time": "30 sec",
+              "rest_seconds": 30,
+              "group": "superset #1"
+            },
+            {
+              "order": 5,
+              "name": "High Step UP",
+              "sets": 3,
+              "reps_or_time": "15 reps",
+              "rest_seconds": 0,
+              "group": "superset #2"
+            },
+            {
+              "order": 6,
+              "name": "Reverse Hyperextension",
+              "sets": 3,
+              "reps_or_time": "20 reps",
+              "rest_seconds": 60,
+              "group": "superset #2"
+            },
+            {
+              "order": 7,
+              "name": "Dumbbell Incline Bench High Row",
+              "sets": 4,
+              "reps_or_time": "10 reps",
+              "rest_seconds": 0,
+              "group": "superset #3"
+            },
+            {
+              "order": 8,
+              "name": "Kettlebell Single Arm Extended Range Floor Press",
+              "sets": 4,
+              "reps_or_time": "12",
+              "rest_seconds": 60,
+              "group": "superset #3"
+            },
+            {
+              "order": 9,
+              "name": "Mini Band Glute Kickback",
+              "sets": 1,
+              "reps_or_time": "20",
+              "rest_seconds": 0,
+              "group": null
+            },
+            {
+              "order": 10,
+              "name": "Single Leg Bridge w/Ball Squeeze",
+              "sets": 1,
+              "reps_or_time": "12 reps",
+              "rest_seconds": 60,
+              "group": null
+            },
+            {
+              "order": 11,
+              "name": "Foam Roller Hollow Hold",
+              "sets": 3,
+              "reps_or_time": "30 sec",
+              "rest_seconds": 60,
+              "group": null
+            }
+          ]
+        }
+      ],
+      "workout_count": 4,
+      "exercise_count": 43
+    }
+  ],
+  "other_shared_master_programs": [
+    "5Day-Figure and Physique Peak Week copy (1 wk)",
+    "5Day-Fit Model/Bikini/Wellness Peak Week Workout (1 wk)",
+    "7Day-Figure and Physique Peak Week (1 wk)",
+    "7Day-Fit Model/Bikini/Wellness Peak Week Workout (1 wk)",
+    "Fat Loss Sprint - Beginner (4 wk)",
+    "Fat Loss Sprint - Intermediate to Advanced (4 wk)",
+    "Strong Through the Season (8 wk)",
+    "Strong Through the Season - Habits Only (8 wk)",
+    "Trial Week - Beginner (1 wk)",
+    "Trial Week - Intermediate/Advanced (1 wk)",
+    "Wellness build (24 wk)"
+  ],
+  "other_personal_master_programs_katie": [
+    "8 week strength- Katie",
+    "APF 9/24 Katie- 8 Week Fat Loss Challenge",
+    "APF Katie 8 Week Fat Loss Challenge",
+    "APF Katie 8 Week Fat Loss Challenge Copy",
+    "Feb 25 Katie Fat Loss Challenge",
+    "full body stephane simonson",
+    "Katie 12 Week Fat Loss program",
+    "Katie 6 week strength focused",
+    "Tri Training",
+    "Wellness Body Builder Build"
+  ],
+  "gregg_brantner_program": null
+}
