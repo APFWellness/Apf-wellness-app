@@ -1,0 +1,2145 @@
+import { randomUUID } from "node:crypto";
+import { badRequest, json, notFound, requireViewer, type Viewer } from "@/lib/auth";
+import { sql, sqlOne } from "@/lib/db";
+import { addDays, dateOnly, startOfWeek, studioToday, studioWeekday } from "@/lib/dates";
+import { searchOpenFoodFacts } from "@/lib/food-search";
+import { ensureScope } from "@/lib/scope";
+import {
+  CLIENT_COOKIE,
+  clearSessionCookie,
+  clientFromRequest,
+  createClientSession,
+  createSession,
+  deleteSession,
+  hashPassword,
+  sessionCookie,
+  trainerFromRequest,
+  verifyPassword,
+} from "@/lib/trainer-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ path: string[] }> };
+
+const MEALS = new Set(["Breakfast", "Lunch", "Dinner", "Snacks"]);
+const WA_TAX_RATE = 0.09;
+
+export async function GET(request: Request, context: Ctx) {
+  return handle(request, context, "GET");
+}
+export async function POST(request: Request, context: Ctx) {
+  return handle(request, context, "POST");
+}
+export async function PATCH(request: Request, context: Ctx) {
+  return handle(request, context, "PATCH");
+}
+export async function DELETE(request: Request, context: Ctx) {
+  return handle(request, context, "DELETE");
+}
+
+async function handle(request: Request, context: Ctx, method: string) {
+  const identity = await requireViewer(request);
+  if (identity instanceof Response) return identity;
+  await ensureScope(identity.scope);
+  const { path } = await context.params;
+  const url = new URL(request.url);
+  try {
+    if (path[0] === "auth") return await handleAuth(method, path, request, identity.scope);
+    const trainer = await trainerFromRequest(request, identity.scope);
+    const client = trainer ? null : await clientFromRequest(request, identity.scope);
+    if (!trainer && !client && path[0] === "me" && method === "GET") return json({ signed_out: true });
+    if (!trainer && !client) return json({ error: "Sign in required" }, 401);
+    const viewer: Viewer = trainer
+      ? {
+          sub: trainer.id,
+          name: trainer.name,
+          email: trainer.email,
+          simulated: identity.simulated,
+          scope: identity.scope,
+          role: trainer.role,
+          kind: "trainer",
+        }
+      : {
+          sub: client!.id,
+          name: client!.name,
+          email: client!.email,
+          simulated: identity.simulated,
+          scope: identity.scope,
+          role: "Client",
+          kind: "client",
+          clientId: client!.client_id,
+        };
+    return await route(method, path, url, request, viewer);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Request failed";
+    return json({ error: message }, 500);
+  }
+}
+
+function authResponse(body: Record<string, unknown>, cookies: string[], status = 200) {
+  const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function handleAuth(method: string, path: string[], request: Request, scope: string) {
+  const action = path[1];
+  if (action === "logout" && method === "POST") {
+    await deleteSession(request);
+    return authResponse({ ok: true }, [clearSessionCookie(), clearSessionCookie(CLIENT_COOKIE)]);
+  }
+  const body = await readJson(request);
+  const email = str(body.email).trim().toLowerCase();
+  const role = str(body.role, "trainer") === "client" ? "client" : "trainer";
+  if (!email) return badRequest("Email is required");
+
+  if (role === "client") {
+    const account = await sqlOne<{ id: string; name: string; email: string; password_hash: string | null }>(
+      "select id, name, email, password_hash from client_accounts where scope = $1 and lower(email) = $2",
+      [scope, email],
+    );
+    if (!account) return json({ error: "No client account uses that email" }, 404);
+    if (action === "lookup" && method === "POST") {
+      return json({ name: account.name, role: "Client", needs_setup: !account.password_hash });
+    }
+    const password = str(body.password);
+    if (password.length < 8) return badRequest("Use at least 8 characters");
+    if (action === "setup" && method === "POST") {
+      if (account.password_hash) return badRequest("This account already has a password");
+      await sql("update client_accounts set password_hash = $1 where id = $2 and password_hash is null", [
+        hashPassword(password),
+        account.id,
+      ]);
+    } else if (action === "login" && method === "POST") {
+      if (!account.password_hash) return badRequest("Create a password for this account first");
+      if (!verifyPassword(password, account.password_hash)) return json({ error: "Email or password is incorrect" }, 401);
+    } else {
+      return notFound();
+    }
+    const token = await createClientSession(account.id);
+    await deleteSession(request);
+    return authResponse({ ok: true, name: account.name, role: "Client" }, [
+      sessionCookie(token, 60 * 60 * 24 * 14, CLIENT_COOKIE),
+      clearSessionCookie(),
+    ]);
+  }
+
+  const trainer = await sqlOne<{ id: string; name: string; email: string; role: string; password_hash: string | null }>(
+    "select id, name, email, role, password_hash from trainer_accounts where scope = $1 and lower(email) = $2",
+    [scope, email],
+  );
+  if (!trainer) return json({ error: "No trainer account uses that email" }, 404);
+  if (action === "lookup" && method === "POST") {
+    return json({ name: trainer.name, role: trainer.role, needs_setup: !trainer.password_hash });
+  }
+  const password = str(body.password);
+  if (password.length < 8) return badRequest("Use at least 8 characters");
+  if (action === "setup" && method === "POST") {
+    if (trainer.password_hash) return badRequest("This account already has a password");
+    await sql("update trainer_accounts set password_hash = $1 where id = $2 and password_hash is null", [
+      hashPassword(password),
+      trainer.id,
+    ]);
+  } else if (action === "login" && method === "POST") {
+    if (!trainer.password_hash) return badRequest("Create a password for this account first");
+    if (!verifyPassword(password, trainer.password_hash)) return json({ error: "Email or password is incorrect" }, 401);
+  } else {
+    return notFound();
+  }
+  const token = await createSession(trainer.id);
+  await deleteSession(request);
+  return authResponse({ ok: true, name: trainer.name, role: trainer.role }, [
+    sessionCookie(token, 60 * 60 * 24 * 14),
+    clearSessionCookie(CLIENT_COOKIE),
+  ]);
+}
+
+function clientAllowed(method: string, path: string[]): boolean {
+  const [a, b] = path;
+  if (a === "me" && method === "GET") return true;
+  if (a === "prefs" && method === "POST") return true;
+  if (a === "today" && method === "GET") return true;
+  if (a === "habits" && (method === "POST")) return true;
+  if (a === "sessions") return true;
+  if (a === "nutrition") return true;
+  if (a === "foods") return true;
+  if (a === "food-library" && method === "GET") return true;
+  if (a === "food-search" && method === "GET") return true;
+  if (a === "day-targets" && !b && method === "GET") return true;
+  if (a === "water") return true;
+  if (a === "nutrition-notes" && method === "GET") return true;
+  if (a === "stats") return true;
+  if (a === "photos") return true;
+  if (a === "messages") return true;
+  if (a === "media" && method === "POST") return true;
+  return false;
+}
+
+async function route(
+  method: string,
+  path: string[],
+  url: URL,
+  request: Request,
+  viewer: Viewer,
+) {
+  const [a, b, c, d] = path;
+  const body = method === "GET" || method === "DELETE" ? {} : await readJson(request);
+  if (viewer.kind === "client" && !clientAllowed(method, path)) {
+    return json({ error: "Coach access required" }, 403);
+  }
+
+  if (a === "me" && method === "GET") return getMe(viewer);
+  if (a === "prefs" && method === "POST") return savePrefs(viewer, body);
+  if (a === "dashboard" && method === "GET") return getDashboard(viewer);
+  if (a === "coaches" && method === "GET") {
+    return json(await sql("select * from coaches where scope = $1 order by name", [viewer.scope]));
+  }
+
+  if (a === "clients" && !b && method === "GET") return listClients(viewer);
+  if (a === "clients" && !b && method === "POST") return createClient(viewer, body);
+  if (a === "clients" && b && !c && method === "GET") return getClient(viewer, b);
+  if (a === "clients" && b && !c && method === "PATCH") return updateClient(viewer, b, body);
+
+  if (a === "programs" && !b && method === "GET") return listPrograms(viewer);
+  if (a === "programs" && !b && method === "POST") return createProgram(viewer, body);
+  if (a === "programs" && b && !c && method === "GET") return getProgram(viewer, b);
+  if (a === "programs" && b && !c && method === "PATCH") return updateProgram(viewer, b, body);
+  if (a === "programs" && b && !c && method === "DELETE") return deleteProgram(viewer, b);
+  if (a === "programs" && b && c === "assign" && method === "POST") return assignProgram(viewer, b, body);
+  if (a === "programs" && b && c === "workouts" && method === "POST") return createWorkout(viewer, b, body);
+  if (a === "programs" && b && c === "phases" && method === "POST") return addPhase(viewer, b, body);
+
+  if (a === "workouts" && b && !c && method === "PATCH") return updateWorkout(viewer, b, body);
+  if (a === "workouts" && b && !c && method === "DELETE") return deleteWorkout(viewer, b);
+  if (a === "workouts" && b && c === "exercises" && method === "POST") return addWorkoutExercise(viewer, b, body);
+  if (a === "workouts" && b && c === "group" && method === "POST") return groupWorkoutExercises(viewer, b, body);
+  if (a === "workouts" && b && c === "ungroup" && method === "POST") return ungroupWorkoutExercises(viewer, b, body);
+  if (a === "workouts" && b && c === "progression" && method === "GET") return getProgression(viewer, b);
+
+  if (a === "workout-exercises" && b && method === "PATCH") return updateWorkoutExercise(viewer, b, body);
+  if (a === "workout-exercises" && b && method === "DELETE") return deleteWorkoutExercise(viewer, b);
+
+  if (a === "exercises" && !b && method === "GET") return listExercises(viewer, url);
+  if (a === "exercises" && !b && method === "POST") return createExercise(viewer, body);
+  if (a === "exercises" && b && method === "PATCH") return updateExercise(viewer, b, body);
+  if (a === "exercises" && b && method === "DELETE") return deleteExercise(viewer, b);
+
+  if (a === "today" && method === "GET") return getToday(viewer, url);
+  if (a === "habits" && b === "toggle" && method === "POST") return toggleHabit(viewer, body);
+  if (a === "habits" && !b && method === "POST") return addHabit(viewer, body);
+
+  if (a === "sessions" && !b && method === "POST") return startSession(viewer, body);
+  if (a === "sessions" && b && !c && method === "GET") return getSession(viewer, b);
+  if (a === "sessions" && b && c === "sets" && method === "POST") return logSet(viewer, b, body);
+  if (a === "sessions" && b && c === "complete" && method === "POST") return completeSession(viewer, b);
+
+  if (a === "nutrition" && !b && method === "GET") return getNutrition(viewer, url);
+  if (a === "nutrition" && !b && method === "POST") return addNutrition(viewer, body);
+  if (a === "nutrition" && b === "copy-day" && method === "POST") return copyNutritionDay(viewer, body);
+  if (a === "nutrition" && b === "copy-meal" && method === "POST") return copyNutritionMeal(viewer, body);
+  if (a === "nutrition" && b && method === "DELETE") return deleteNutrition(viewer, b);
+  if (a === "foods" && !b && method === "GET") return listFoods(viewer, url);
+  if (a === "foods" && !b && method === "POST") return saveFood(viewer, body);
+  if (a === "food-library" && method === "GET") return searchFoodLibrary(viewer, url);
+  if (a === "food-search" && method === "GET") return searchExternalFoods(url);
+  if (a === "day-targets" && !b && method === "GET") return getDayTargets(viewer, url);
+  if (a === "day-targets" && !b && method === "POST") return saveDayTargets(viewer, body);
+  if (a === "day-targets" && b === "copy" && method === "POST") return copyDayTargets(viewer, body);
+  if (a === "day-targets" && b === "preset" && method === "POST") return presetDayTargets(viewer, body);
+  if (a === "water" && method === "GET") return getWater(viewer, url);
+  if (a === "water" && method === "POST") return setWater(viewer, body);
+  if (a === "nutrition-notes" && method === "GET") return getNutritionNotes(viewer, url);
+  if (a === "nutrition-notes" && method === "POST") return saveNutritionNotes(viewer, body);
+
+  if (a === "stats" && !b && method === "GET") return getStats(viewer, url);
+  if (a === "stats" && !b && method === "POST") return addStat(viewer, body);
+  if (a === "photos" && !b && method === "GET") return getPhotos(viewer, url);
+  if (a === "photos" && !b && method === "POST") return addPhoto(viewer, body);
+
+  if (a === "messages" && !b && method === "GET") return getMessages(viewer, url);
+  if (a === "messages" && !b && method === "POST") return sendMessage(viewer, body);
+
+  if (a === "checkout" && b === "quote" && method === "POST") return quoteCheckout(body);
+  if (a === "checkout" && b === "complete" && method === "POST") return completeCheckout(viewer, body);
+
+  if (a === "media" && !b && method === "POST") return uploadMedia(request, viewer);
+
+  void d;
+  return notFound();
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value.trim() : fallback;
+}
+function num(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function bool(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+function safeVideoUrl(value: unknown): string | null {
+  const raw = str(value);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function clientInScope(viewer: Viewer, clientId: string) {
+  if (viewer.kind === "client" && viewer.clientId !== clientId) return null;
+  return sqlOne("select * from clients where id = $1 and scope = $2", [clientId, viewer.scope]);
+}
+
+async function sessionInScope(viewer: Viewer, sessionId: string) {
+  const session = await sqlOne<{ id: string; client_id: string }>(
+    `select s.id, s.client_id from workout_sessions s join clients c on c.id = s.client_id
+     where s.id = $1 and c.scope = $2`,
+    [sessionId, viewer.scope],
+  );
+  if (!session) return null;
+  if (viewer.kind === "client" && viewer.clientId !== session.client_id) return null;
+  return session;
+}
+
+async function getMe(viewer: Viewer) {
+  const prefs = await ensurePrefs(viewer);
+  const clients = viewer.kind === "client" && viewer.clientId
+    ? await sql("select id, name from clients where id = $1 and scope = $2", [viewer.clientId, viewer.scope])
+    : await sql(
+        "select id, name from clients where scope = $1 order by name",
+        [viewer.scope],
+      );
+  return json({
+    viewer: {
+      name: viewer.name,
+      email: viewer.email,
+      simulated: viewer.simulated,
+      role: viewer.role ?? "Trainer",
+      kind: viewer.kind ?? "trainer",
+    },
+    prefs,
+    clients,
+    today: studioToday(),
+  });
+}
+
+async function ensurePrefs(viewer: Viewer) {
+  if (viewer.kind === "client" && viewer.clientId) {
+    const existing = await sqlOne<{ view_mode: string; active_client_id: string | null }>(
+      "select view_mode, active_client_id from viewer_prefs where viewer_sub = $1 and scope = $2",
+      [viewer.sub, viewer.scope],
+    );
+    if (!existing) {
+      await sql(
+        "insert into viewer_prefs (viewer_sub, scope, view_mode, active_client_id) values ($1,$2,'client',$3)",
+        [viewer.sub, viewer.scope, viewer.clientId],
+      );
+    } else if (existing.view_mode !== "client" || existing.active_client_id !== viewer.clientId) {
+      await sql(
+        "update viewer_prefs set view_mode = 'client', active_client_id = $1 where viewer_sub = $2 and scope = $3",
+        [viewer.clientId, viewer.sub, viewer.scope],
+      );
+    }
+    return { view_mode: "client", active_client_id: viewer.clientId };
+  }
+  const existing = await sqlOne<{
+    view_mode: string;
+    active_client_id: string | null;
+  }>("select view_mode, active_client_id from viewer_prefs where viewer_sub = $1 and scope = $2", [
+    viewer.sub,
+    viewer.scope,
+  ]);
+  if (existing) {
+    if (!existing.active_client_id) {
+      const first = await sqlOne<{ id: string }>(
+        "select id from clients where scope = $1 order by name limit 1",
+        [viewer.scope],
+      );
+      if (first) {
+        await sql(
+          "update viewer_prefs set active_client_id = $1 where viewer_sub = $2 and scope = $3",
+          [first.id, viewer.sub, viewer.scope],
+        );
+        return { view_mode: existing.view_mode, active_client_id: first.id };
+      }
+    }
+    return existing;
+  }
+  const first = await sqlOne<{ id: string }>(
+    "select id from clients where scope = $1 order by name limit 1",
+    [viewer.scope],
+  );
+  await sql(
+    "insert into viewer_prefs (viewer_sub, scope, view_mode, active_client_id) values ($1,$2,$3,$4)",
+    [viewer.sub, viewer.scope, "coach", first?.id ?? null],
+  );
+  return { view_mode: "coach", active_client_id: first?.id ?? null };
+}
+
+async function savePrefs(viewer: Viewer, body: Record<string, unknown>) {
+  if (viewer.kind === "client") return getMe(viewer);
+  await ensurePrefs(viewer);
+  const viewMode = str(body.view_mode);
+  const clientId = str(body.active_client_id);
+  if (viewMode && viewMode !== "coach" && viewMode !== "client") {
+    return badRequest("view_mode must be coach or client");
+  }
+  if (clientId) {
+    const client = await clientInScope(viewer, clientId);
+    if (!client) return notFound("Client not found");
+  }
+  await sql(
+    `update viewer_prefs
+     set view_mode = coalesce(nullif($1, ''), view_mode),
+         active_client_id = coalesce(nullif($2, '')::uuid, active_client_id)
+     where viewer_sub = $3 and scope = $4`,
+    [viewMode, clientId, viewer.sub, viewer.scope],
+  );
+  return getMe(viewer);
+}
+
+async function listClients(viewer: Viewer) {
+  return json(
+    await sql(
+      `select c.*, co.name as coach_name, p.name as program_name
+       from clients c
+       left join coaches co on co.id = c.coach_id
+       left join programs p on p.id = c.program_id
+       where c.scope = $1
+       order by c.name`,
+      [viewer.scope],
+    ),
+  );
+}
+
+async function getDashboard(viewer: Viewer) {
+  const today = studioToday();
+  const weekStart = startOfWeek(today);
+  const clients = await sql<Record<string, unknown> & { id: string; days_per_week: number | null }>(
+    `select c.*, co.name as coach_name, p.name as program_name, p.days_per_week, ph.name as phase_name
+     from clients c
+     left join coaches co on co.id = c.coach_id
+     left join programs p on p.id = c.program_id
+     left join program_phases ph on ph.id = p.current_phase_id
+     where c.scope = $1
+     order by c.name`,
+    [viewer.scope],
+  );
+  const roster = [];
+  for (const client of clients) {
+    const completed = await sqlOne<{ n: string }>(
+      `select count(*)::text as n from workout_sessions
+       where client_id = $1 and status = 'completed' and started_at::date >= $2::date`,
+      [client.id, weekStart],
+    );
+    const foodDays = await sqlOne<{ n: string }>(
+      `select count(distinct logged_on)::text as n from nutrition_logs
+       where client_id = $1 and logged_on >= $2::date`,
+      [client.id, weekStart],
+    );
+    const habitsDone = await sqlOne<{ n: string }>(
+      `select count(*)::text as n from habit_logs
+       where client_id = $1 and logged_on = $2::date and completed = true`,
+      [client.id, today],
+    );
+    const unread = await sqlOne<{ n: string }>(
+      `select count(*)::text as n from messages
+       where client_id = $1 and sender_role = 'client' and read_at is null`,
+      [client.id],
+    );
+    const workoutsDone = Number(completed?.n ?? 0);
+    const expected = Math.min(Number(client.days_per_week ?? 0), studioWeekday(today));
+    let compliance = "On track";
+    if (workoutsDone + 1 < expected || Number(foodDays?.n ?? 0) === 0) compliance = "Needs check-in";
+    if (workoutsDone === 0 && expected >= 2) compliance = "At risk";
+    roster.push({
+      ...client,
+      workouts_done: workoutsDone,
+      workouts_expected: expected,
+      food_days: Number(foodDays?.n ?? 0),
+      habits_done: Number(habitsDone?.n ?? 0),
+      unread: Number(unread?.n ?? 0),
+      compliance,
+    });
+  }
+  const coaches = await sql("select * from coaches where scope = $1 order by name", [viewer.scope]);
+  return json({ today, roster, coaches });
+}
+
+async function createClient(viewer: Viewer, body: Record<string, unknown>) {
+  const name = str(body.name);
+  const email = str(body.email);
+  const coachId = str(body.coach_id);
+  if (!name || !email || !coachId) return badRequest("Name, email, and coach are required");
+  const coach = await sqlOne("select id from coaches where id = $1 and scope = $2", [
+    coachId,
+    viewer.scope,
+  ]);
+  if (!coach) return badRequest("Coach not found");
+  const id = randomUUID();
+  const programId = str(body.program_id) || null;
+  await sql(
+    `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week)
+     values ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$11,$12,$13,1)`,
+    [
+      id,
+      viewer.scope,
+      name,
+      email,
+      coachId,
+      str(body.membership, "coaching") || "coaching",
+      programId,
+      num(body.calorie_target, 1800),
+      num(body.protein_target, 120),
+      num(body.carb_target, 160),
+      num(body.fat_target, 55),
+      str(body.notes),
+      studioToday(),
+    ],
+  );
+  await seedDayTargets(
+    id,
+    {
+      calorie_target: num(body.calorie_target, 1800),
+      protein_target: num(body.protein_target, 120),
+      carb_target: num(body.carb_target, 160),
+      fat_target: num(body.fat_target, 55),
+    },
+    await trainingWeekdaysForProgram(programId),
+  );
+  await sql(
+    `insert into client_accounts (id, scope, client_id, name, email, password_hash)
+     values ($1,$2,$3,$4,$5,null)`,
+    [randomUUID(), viewer.scope, id, name, email.toLowerCase()],
+  );
+  return getClient(viewer, id);
+}
+
+async function getClient(viewer: Viewer, clientId: string) {
+  const client = await sqlOne(
+    `select c.*, co.name as coach_name, p.name as program_name, ph.name as phase_name
+     from clients c
+     left join coaches co on co.id = c.coach_id
+     left join programs p on p.id = c.program_id
+     left join program_phases ph on ph.id = p.current_phase_id
+     where c.id = $1 and c.scope = $2`,
+    [clientId, viewer.scope],
+  );
+  if (!client) return notFound("Client not found");
+  const sessions = await sql(
+    `select s.*, w.name as workout_name, w.week_number, w.day_number
+     from workout_sessions s
+     join workouts w on w.id = s.workout_id
+     where s.client_id = $1
+     order by s.started_at desc
+     limit 12`,
+    [clientId],
+  );
+  return json({ client, sessions });
+}
+
+async function updateClient(viewer: Viewer, clientId: string, body: Record<string, unknown>) {
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const nextEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (nextEmail) {
+    const taken = await sqlOne<{ id: string }>(
+      `select id from client_accounts
+       where scope = $1 and lower(email) = $2 and client_id <> $3`,
+      [viewer.scope, nextEmail, clientId],
+    );
+    if (taken) return badRequest("Another client already uses that login email");
+  }
+  await sql(
+    `update clients set
+       name = coalesce(nullif($1, ''), name),
+       email = coalesce(nullif($2, ''), email),
+       coach_id = coalesce(nullif($3, '')::uuid, coach_id),
+       membership = coalesce(nullif($4, ''), membership),
+       program_id = case when $5 = '' then program_id when $5 = 'none' then null else $5::uuid end,
+       notes = coalesce($6, notes),
+       calorie_target = coalesce($7, calorie_target),
+       protein_target = coalesce($8, protein_target),
+       carb_target = coalesce($9, carb_target),
+       fat_target = coalesce($10, fat_target),
+       current_week = coalesce($11, current_week),
+       status = coalesce(nullif($12, ''), status),
+       water_target_oz = coalesce($15, water_target_oz),
+       nutrition_notes = coalesce($16, nutrition_notes)
+     where id = $13 and scope = $14`,
+    [
+      str(body.name),
+      str(body.email),
+      str(body.coach_id),
+      str(body.membership),
+      body.program_id === null ? "none" : str(body.program_id),
+      typeof body.notes === "string" ? body.notes : null,
+      body.calorie_target === undefined ? null : num(body.calorie_target),
+      body.protein_target === undefined ? null : num(body.protein_target),
+      body.carb_target === undefined ? null : num(body.carb_target),
+      body.fat_target === undefined ? null : num(body.fat_target),
+      body.current_week === undefined ? null : num(body.current_week),
+      str(body.status),
+      clientId,
+      viewer.scope,
+      body.water_target_oz === undefined ? null : num(body.water_target_oz),
+      typeof body.nutrition_notes === "string" ? body.nutrition_notes : null,
+    ],
+  );
+  if (typeof body.email === "string") {
+    await sql(
+      `insert into client_accounts (id, scope, client_id, name, email, password_hash)
+       values ($1,$2,$3,$4,$5,null)
+       on conflict (scope, client_id) do update set email = excluded.email, name = excluded.name`,
+      [randomUUID(), viewer.scope, clientId, String(client.name), nextEmail || null],
+    );
+    if (nextEmail) {
+      await sql("update clients set email = $1 where id = $2 and scope = $3", [nextEmail, clientId, viewer.scope]);
+    }
+  }
+  return getClient(viewer, clientId);
+}
+
+async function listPrograms(viewer: Viewer) {
+  return json(
+    await sql(
+      `select p.*,
+              ph.name as phase_name,
+              ph.duration_weeks as phase_weeks,
+              (select count(*) from workouts w where w.program_id = p.id and w.week_number = 1) as workout_count,
+              (select count(*) from clients c where c.program_id = p.id) as client_count
+       from programs p
+       left join program_phases ph on ph.id = p.current_phase_id
+       where p.scope = $1
+       order by p.name`,
+      [viewer.scope],
+    ),
+  );
+}
+
+async function createProgram(viewer: Viewer, body: Record<string, unknown>) {
+  const name = str(body.name);
+  if (!name) return badRequest("Program name is required");
+  const id = randomUUID();
+  const phaseId = randomUUID();
+  const weeks = num(body.duration_weeks, 4);
+  await sql(
+    `insert into programs (id, scope, name, description, days_per_week, duration_weeks, location, is_premade, price_monthly_cents, price_yearly_cents, current_phase_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [
+      id,
+      viewer.scope,
+      name,
+      str(body.description),
+      num(body.days_per_week, 4),
+      weeks,
+      str(body.location, "studio") || "studio",
+      bool(body.is_premade),
+      num(body.price_monthly_cents, 4900),
+      num(body.price_yearly_cents, 29900),
+      phaseId,
+    ],
+  );
+  await sql(
+    `insert into program_phases (id, program_id, name, phase_number, duration_weeks, sort_order, note)
+     values ($1,$2,$3,1,$4,1,'')`,
+    [phaseId, id, "Phase 1", weeks],
+  );
+  return getProgram(viewer, id);
+}
+
+async function getProgram(viewer: Viewer, programId: string) {
+  const program = await sqlOne("select * from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  const workouts = await sql<Record<string, unknown>>(
+    "select * from workouts where program_id = $1 order by week_number, day_number",
+    [programId],
+  );
+  const detailed = [];
+  for (const workout of workouts) {
+    const exercises = await sql(
+      `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+       from workout_exercises we
+       join exercises e on e.id = we.exercise_id
+       where we.workout_id = $1
+       order by we.sort_order`,
+      [workout.id],
+    );
+    detailed.push({ ...workout, exercises });
+  }
+  const assigned = await sql(
+    "select id, name, current_week from clients where program_id = $1 and scope = $2 order by name",
+    [programId, viewer.scope],
+  );
+  const phases = await sql(
+    "select * from program_phases where program_id = $1 order by sort_order, phase_number",
+    [programId],
+  );
+  const calendar = await sql(
+    "select weekday, label, workout_name from program_calendar where program_id = $1 order by weekday",
+    [programId],
+  );
+  return json({ program, phases, workouts: detailed, assigned, calendar });
+}
+
+async function updateProgram(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  await sql(
+    `update programs set
+       name = coalesce(nullif($1, ''), name),
+       description = coalesce($2, description),
+       days_per_week = coalesce($3, days_per_week),
+       duration_weeks = coalesce($4, duration_weeks),
+       location = coalesce(nullif($5, ''), location),
+       is_premade = coalesce($6, is_premade)
+     where id = $7`,
+    [
+      str(body.name),
+      typeof body.description === "string" ? body.description : null,
+      body.days_per_week === undefined ? null : num(body.days_per_week),
+      body.duration_weeks === undefined ? null : num(body.duration_weeks),
+      str(body.location),
+      typeof body.is_premade === "boolean" ? body.is_premade : null,
+      programId,
+    ],
+  );
+  return getProgram(viewer, programId);
+}
+
+async function deleteProgram(viewer: Viewer, programId: string) {
+  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  await sql("update clients set program_id = null where program_id = $1", [programId]);
+  await sql("delete from programs where id = $1", [programId]);
+  return json({ ok: true });
+}
+
+async function assignProgram(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  await sql("update clients set program_id = $1, current_week = $2 where id = $3", [
+    programId,
+    num(body.current_week, 1),
+    clientId,
+  ]);
+  return getProgram(viewer, programId);
+}
+
+async function createWorkout(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  const name = str(body.name);
+  if (!name) return badRequest("Workout name is required");
+  const id = randomUUID();
+  const programRow = await sqlOne<{ current_phase_id: string | null }>(
+    "select current_phase_id from programs where id = $1",
+    [programId],
+  );
+  await sql(
+    `insert into workouts (id, program_id, phase_id, week_number, day_number, weekday, name, focus, est_duration_min, instruction)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      id,
+      programId,
+      str(body.phase_id) || programRow?.current_phase_id || null,
+      num(body.week_number, 1),
+      num(body.day_number, 1),
+      num(body.weekday, 1),
+      name,
+      str(body.focus),
+      body.est_duration_min === undefined ? null : num(body.est_duration_min),
+      str(body.instruction),
+    ],
+  );
+  return getProgram(viewer, programId);
+}
+
+async function workoutInScope(viewer: Viewer, workoutId: string) {
+  return sqlOne(
+    `select w.* from workouts w
+     join programs p on p.id = w.program_id
+     where w.id = $1 and p.scope = $2`,
+    [workoutId, viewer.scope],
+  );
+}
+
+async function updateWorkout(viewer: Viewer, workoutId: string, body: Record<string, unknown>) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  await sql(
+    `update workouts set
+       name = coalesce(nullif($1, ''), name),
+       focus = coalesce($2, focus),
+       week_number = coalesce($3, week_number),
+       day_number = coalesce($4, day_number),
+       weekday = coalesce($5, weekday)
+     where id = $6`,
+    [
+      str(body.name),
+      typeof body.focus === "string" ? body.focus : null,
+      body.week_number === undefined ? null : num(body.week_number),
+      body.day_number === undefined ? null : num(body.day_number),
+      body.weekday === undefined ? null : num(body.weekday),
+      workoutId,
+    ],
+  );
+  return getProgram(viewer, String(workout.program_id));
+}
+
+async function deleteWorkout(viewer: Viewer, workoutId: string) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  await sql("delete from workouts where id = $1", [workoutId]);
+  return json({ ok: true });
+}
+
+async function addWorkoutExercise(viewer: Viewer, workoutId: string, body: Record<string, unknown>) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  const exerciseId = str(body.exercise_id);
+  const exercise = await sqlOne("select id from exercises where id = $1 and scope = $2", [
+    exerciseId,
+    viewer.scope,
+  ]);
+  if (!exercise) return badRequest("Exercise not found");
+  const max = await sqlOne<{ n: number }>(
+    "select coalesce(max(sort_order), 0) as n from workout_exercises where workout_id = $1",
+    [workoutId],
+  );
+  const finisher = bool(body.is_finisher);
+  await sql(
+    `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      randomUUID(),
+      workoutId,
+      exerciseId,
+      Number(max?.n ?? 0) + 1,
+      finisher,
+      num(body.sets, 3),
+      str(body.reps, "10") || "10",
+      str(body.target_load),
+      str(body.target_rpe),
+      finisher ? 0 : num(body.rest_seconds, 90),
+      str(body.notes),
+      str(body.group_tag) || null,
+    ],
+  );
+  return getProgram(viewer, String(workout.program_id));
+}
+
+async function updateWorkoutExercise(viewer: Viewer, id: string, body: Record<string, unknown>) {
+  const row = await sqlOne<Record<string, unknown>>(
+    `select we.*, w.program_id from workout_exercises we
+     join workouts w on w.id = we.workout_id
+     join programs p on p.id = w.program_id
+     where we.id = $1 and p.scope = $2`,
+    [id, viewer.scope],
+  );
+  if (!row) return notFound("Workout exercise not found");
+  const finisher = typeof body.is_finisher === "boolean" ? body.is_finisher : Boolean(row.is_finisher);
+  await sql(
+    `update workout_exercises set
+       sets = coalesce($1, sets),
+       reps = coalesce(nullif($2, ''), reps),
+       target_load = coalesce($3, target_load),
+       target_rpe = coalesce($4, target_rpe),
+       rest_seconds = $5,
+       is_finisher = $6,
+       notes = coalesce($7, notes),
+       sort_order = coalesce($8, sort_order),
+       group_tag = $9
+     where id = $10`,
+    [
+      body.sets === undefined ? null : num(body.sets),
+      str(body.reps),
+      typeof body.target_load === "string" ? body.target_load : null,
+      typeof body.target_rpe === "string" ? body.target_rpe : null,
+      finisher ? 0 : body.rest_seconds === undefined ? num(row.rest_seconds, 90) : num(body.rest_seconds),
+      finisher,
+      typeof body.notes === "string" ? body.notes : null,
+      body.sort_order === undefined ? null : num(body.sort_order),
+      body.group_tag === undefined ? (row.group_tag ?? null) : str(body.group_tag) || null,
+      id,
+    ],
+  );
+  return getProgram(viewer, String(row.program_id));
+}
+
+async function deleteWorkoutExercise(viewer: Viewer, id: string) {
+  const row = await sqlOne(
+    `select we.id from workout_exercises we
+     join workouts w on w.id = we.workout_id
+     join programs p on p.id = w.program_id
+     where we.id = $1 and p.scope = $2`,
+    [id, viewer.scope],
+  );
+  if (!row) return notFound("Workout exercise not found");
+  await sql("delete from workout_exercises where id = $1", [id]);
+  return json({ ok: true });
+}
+
+async function addPhase(viewer: Viewer, programId: string, body: Record<string, unknown>) {
+  const program = await sqlOne<{ id: string; current_phase_id: string | null; duration_weeks: number }>(
+    "select id, current_phase_id, duration_weeks from programs where id = $1 and scope = $2",
+    [programId, viewer.scope],
+  );
+  if (!program) return notFound("Program not found");
+  const latest = await sqlOne<{ phase_number: number; sort_order: number; duration_weeks: number; id: string }>(
+    `select id, phase_number, sort_order, duration_weeks
+     from program_phases where program_id = $1
+     order by sort_order desc, phase_number desc limit 1`,
+    [programId],
+  );
+  const duration = Math.max(1, num(body.duration_weeks, latest?.duration_weeks ?? 4));
+  const phaseNumber = (latest?.phase_number ?? 0) + 1;
+  const name = str(body.name) || `Phase ${phaseNumber}`;
+  const phaseId = randomUUID();
+  await sql(
+    `insert into program_phases (id, program_id, name, phase_number, duration_weeks, sort_order, note)
+     values ($1,$2,$3,$4,$5,$6,$7)`,
+    [phaseId, programId, name, phaseNumber, duration, (latest?.sort_order ?? 0) + 1, str(body.note)],
+  );
+
+  const sourceWeek = await sqlOne<{ week_number: number }>(
+    `select max(week_number) as week_number from workouts where program_id = $1`,
+    [programId],
+  );
+  const startWeek = Number(sourceWeek?.week_number ?? 0);
+  const sourceWorkouts = latest
+    ? await sql<Record<string, unknown>>(
+        `select * from workouts
+         where program_id = $1 and phase_id = $2 and week_number = (
+           select max(week_number) from workouts where program_id = $1 and phase_id = $2
+         )
+         order by day_number`,
+        [programId, latest.id],
+      )
+    : [];
+
+  for (let offset = 1; offset <= duration; offset++) {
+    const weekNumber = startWeek + offset;
+    for (const workout of sourceWorkouts) {
+      const workoutId = randomUUID();
+      await sql(
+        `insert into workouts (id, program_id, phase_id, week_number, day_number, weekday, name, focus, est_duration_min, instruction)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          workoutId,
+          programId,
+          phaseId,
+          weekNumber,
+          workout.day_number,
+          workout.weekday,
+          workout.name,
+          workout.focus,
+          workout.est_duration_min,
+          workout.instruction ?? "",
+        ],
+      );
+      const moves = await sql<Record<string, unknown>>(
+        "select * from workout_exercises where workout_id = $1 order by sort_order",
+        [workout.id],
+      );
+      for (const move of moves) {
+        await sql(
+          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [
+            randomUUID(),
+            workoutId,
+            move.exercise_id,
+            move.sort_order,
+            move.is_finisher,
+            move.sets,
+            move.reps,
+            move.target_load,
+            move.target_rpe,
+            move.rest_seconds,
+            move.notes,
+            move.group_tag,
+          ],
+        );
+      }
+    }
+  }
+
+  await sql("update programs set current_phase_id = $1, duration_weeks = $2 where id = $3", [
+    phaseId,
+    duration,
+    programId,
+  ]);
+  if (sourceWorkouts.length) {
+    await sql("update clients set current_week = $1 where program_id = $2", [startWeek + 1, programId]);
+  }
+  return getProgram(viewer, programId);
+}
+
+async function groupWorkoutExercises(viewer: Viewer, workoutId: string, body: Record<string, unknown>) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  const ids = Array.isArray(body.ids) ? body.ids.map((id) => String(id)) : [];
+  if (ids.length < 2) return badRequest("Select at least two exercises to group");
+  const kind = str(body.kind, "superset") === "circuit" ? "circuit" : "superset";
+  const existing = await sql<{ group_tag: string | null }>(
+    "select group_tag from workout_exercises where workout_id = $1",
+    [workoutId],
+  );
+  let next = 1;
+  for (const row of existing) {
+    const match = String(row.group_tag ?? "").match(/(\d+)\s*$/);
+    if (match) next = Math.max(next, Number(match[1]) + 1);
+  }
+  const tag = `${kind} #${next}`;
+  for (const id of ids) {
+    await sql(
+      "update workout_exercises set group_tag = $1 where id = $2 and workout_id = $3",
+      [tag, id, workoutId],
+    );
+  }
+  return getProgram(viewer, String(workout.program_id));
+}
+
+async function ungroupWorkoutExercises(viewer: Viewer, workoutId: string, body: Record<string, unknown>) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  const ids = Array.isArray(body.ids) ? body.ids.map((id) => String(id)) : [];
+  if (!ids.length) return badRequest("Select exercises to ungroup");
+  for (const id of ids) {
+    await sql(
+      "update workout_exercises set group_tag = null where id = $1 and workout_id = $2",
+      [id, workoutId],
+    );
+  }
+  return getProgram(viewer, String(workout.program_id));
+}
+
+async function getProgression(viewer: Viewer, workoutId: string) {
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  const phase = workout.phase_id
+    ? await sqlOne<{ id: string; name: string; duration_weeks: number }>(
+        "select id, name, duration_weeks from program_phases where id = $1",
+        [workout.phase_id],
+      )
+    : null;
+  const siblings = await sql<Record<string, unknown>>(
+    `select * from workouts
+     where program_id = $1 and day_number = $2 and ($3::uuid is null or phase_id = $3)
+     order by week_number`,
+    [workout.program_id, workout.day_number, workout.phase_id ?? null],
+  );
+  const weeks = siblings.map((row) => Number(row.week_number));
+  const byWeek = new Map<number, Record<string, unknown>[]>();
+  for (const sibling of siblings) {
+    const moves = await sql<Record<string, unknown>>(
+      `select we.*, e.name as exercise_name
+       from workout_exercises we
+       join exercises e on e.id = we.exercise_id
+       where we.workout_id = $1
+       order by we.sort_order`,
+      [sibling.id],
+    );
+    byWeek.set(Number(sibling.week_number), moves);
+  }
+  const template = byWeek.get(Number(workout.week_number)) ?? [];
+  const rows = template.map((move) => {
+    const cells: Record<string, unknown> = {};
+    for (const week of weeks) {
+      const match = (byWeek.get(week) ?? []).find((row) => Number(row.sort_order) === Number(move.sort_order));
+      cells[String(week)] = match
+        ? {
+            id: match.id,
+            sets: match.sets,
+            reps: match.reps,
+            rest_seconds: match.rest_seconds,
+          }
+        : null;
+    }
+    return {
+      sort_order: move.sort_order,
+      exercise_name: move.exercise_name,
+      group_tag: move.group_tag,
+      cells,
+    };
+  });
+  return json({
+    workout: { id: workout.id, name: workout.name, week_number: workout.week_number, day_number: workout.day_number },
+    phase,
+    weeks,
+    rows,
+  });
+}
+
+async function listExercises(viewer: Viewer, url: URL) {
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  const muscle = url.searchParams.get("muscle")?.trim() ?? "";
+  const params: unknown[] = [viewer.scope];
+  let where = "scope = $1";
+  if (q) {
+    params.push(`%${q}%`);
+    where += ` and (name ilike $${params.length} or cues ilike $${params.length} or equipment ilike $${params.length})`;
+  }
+  if (muscle) {
+    params.push(`%${muscle}%`);
+    where += ` and muscle_group ilike $${params.length}`;
+  }
+  return json(await sql(`select * from exercises where ${where} order by name`, params));
+}
+
+async function createExercise(viewer: Viewer, body: Record<string, unknown>) {
+  const name = str(body.name);
+  if (!name) return badRequest("Exercise name is required");
+  const id = randomUUID();
+  await sql(
+    `insert into exercises (id, scope, name, muscle_group, equipment, cues, video_url, media_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      id,
+      viewer.scope,
+      name,
+      str(body.muscle_group, "Full body") || "Full body",
+      str(body.equipment, "Bodyweight") || "Bodyweight",
+      str(body.cues),
+      safeVideoUrl(body.video_url),
+      str(body.media_id) || null,
+    ],
+  );
+  return json(await sqlOne("select * from exercises where id = $1", [id]), 201);
+}
+
+async function updateExercise(viewer: Viewer, id: string, body: Record<string, unknown>) {
+  const exercise = await sqlOne("select id from exercises where id = $1 and scope = $2", [
+    id,
+    viewer.scope,
+  ]);
+  if (!exercise) return notFound("Exercise not found");
+  await sql(
+    `update exercises set
+       name = coalesce(nullif($1, ''), name),
+       muscle_group = coalesce(nullif($2, ''), muscle_group),
+       equipment = coalesce(nullif($3, ''), equipment),
+       cues = coalesce($4, cues),
+       video_url = case when $5 = '__clear__' then null when $5 = '' then video_url else $5 end,
+       media_id = case when $6 = '' then media_id when $6 = 'none' then null else $6::uuid end
+     where id = $7`,
+    [
+      str(body.name),
+      str(body.muscle_group),
+      str(body.equipment),
+      typeof body.cues === "string" ? body.cues : null,
+      body.video_url === null ? "__clear__" : safeVideoUrl(body.video_url) ?? "",
+      body.media_id === null ? "none" : str(body.media_id),
+      id,
+    ],
+  );
+  return json(await sqlOne("select * from exercises where id = $1", [id]));
+}
+
+async function deleteExercise(viewer: Viewer, id: string) {
+  const exercise = await sqlOne("select id from exercises where id = $1 and scope = $2", [
+    id,
+    viewer.scope,
+  ]);
+  if (!exercise) return notFound("Exercise not found");
+  const used = await sqlOne("select id from workout_exercises where exercise_id = $1 limit 1", [id]);
+  if (used) return badRequest("This exercise is used in a program. Remove it from workouts first.");
+  await sql("delete from exercises where id = $1", [id]);
+  return json({ ok: true });
+}
+
+async function resolveClientId(viewer: Viewer, url: URL, body?: Record<string, unknown>) {
+  if (viewer.kind === "client" && viewer.clientId) return viewer.clientId;
+  const prefs = await ensurePrefs(viewer);
+  const requested = url.searchParams.get("clientId") || str(body?.client_id) || prefs.active_client_id;
+  if (!requested) return null;
+  const client = await clientInScope(viewer, requested);
+  return client ? requested : null;
+}
+
+async function getToday(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const today = studioToday();
+  const weekday = studioWeekday(today);
+  const client = await sqlOne<Record<string, unknown>>(
+    `select c.*, co.name as coach_name, p.name as program_name, p.days_per_week
+     from clients c
+     left join coaches co on co.id = c.coach_id
+     left join programs p on p.id = c.program_id
+     where c.id = $1`,
+    [clientId],
+  );
+  let workout = null;
+  if (client?.program_id) {
+    workout = await sqlOne<Record<string, unknown>>(
+      `select w.*, ph.name as phase_name
+       from workouts w
+       left join program_phases ph on ph.id = w.phase_id
+       where w.program_id = $1 and w.week_number = $2 and w.weekday = $3
+       limit 1`,
+      [client.program_id, client.current_week, weekday],
+    );
+  }
+  const habits = await sql(
+    `select h.*, coalesce(hl.completed, false) as completed
+     from habits h
+     left join habit_logs hl on hl.habit_id = h.id and hl.logged_on = $2::date
+     where h.client_id = $1
+     order by h.sort_order`,
+    [clientId, today],
+  );
+  const nutrition = await sqlOne<Record<string, number>>(
+    `select coalesce(sum(calories),0) as calories, coalesce(sum(protein),0) as protein,
+            coalesce(sum(carbs),0) as carbs, coalesce(sum(fats),0) as fats
+     from nutrition_logs where client_id = $1 and logged_on = $2::date`,
+    [clientId, today],
+  );
+  const streak = await habitStreak(clientId, today);
+  const session = workout
+    ? await sqlOne(
+        `select * from workout_sessions
+         where client_id = $1 and workout_id = $2
+         order by started_at desc limit 1`,
+        [clientId, workout.id],
+      )
+    : null;
+  const weekStart = startOfWeek(today);
+  const weekSessions = await sql(
+    `select started_at::date as day, status from workout_sessions
+     where client_id = $1 and started_at::date >= $2::date`,
+    [clientId, weekStart],
+  );
+  const dayTarget = await dayTargetFor(clientId, today);
+  if (client && dayTarget) {
+    client.calorie_target = dayTarget.calorie_target;
+    client.protein_target = dayTarget.protein_target;
+    client.carb_target = dayTarget.carb_target;
+    client.fat_target = dayTarget.fat_target;
+  }
+  return json({
+    today,
+    weekday,
+    day_target: dayTarget,
+    client,
+    workout,
+    session,
+    habits,
+    nutrition,
+    streak,
+    weekSessions,
+    calendarLabel: client?.program_id
+      ? (
+          await sqlOne<{ label: string }>(
+            "select label from program_calendar where program_id = $1 and weekday = $2",
+            [client.program_id, weekday],
+          )
+        )?.label || ""
+      : "",
+    restDay: Boolean(client?.program_id) && !workout,
+    optionalSaturday:
+      weekday === 6
+        ? (
+            await sqlOne<{ optional_saturday: string }>(
+              "select optional_saturday from programs where id = $1",
+              [client?.program_id ?? null],
+            )
+          )?.optional_saturday || ""
+        : "",
+  });
+}
+
+async function habitStreak(clientId: string, today: string) {
+  let streak = 0;
+  for (let i = 0; i < 28; i++) {
+    const day = addDays(today, -i);
+    const row = await sqlOne<{ n: string }>(
+      `select count(*)::text as n from habit_logs where client_id = $1 and logged_on = $2::date and completed = true`,
+      [clientId, day],
+    );
+    if (Number(row?.n ?? 0) === 0) {
+      if (i === 0) continue;
+      break;
+    }
+    streak += 1;
+  }
+  return streak;
+}
+
+async function addHabit(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const name = str(body.name);
+  if (!name) return badRequest("Habit name is required");
+  const max = await sqlOne<{ n: number }>("select coalesce(max(sort_order), 0) as n from habits where client_id = $1", [
+    clientId,
+  ]);
+  await sql("insert into habits (id, client_id, name, sort_order) values ($1,$2,$3,$4)", [
+    randomUUID(),
+    clientId,
+    name,
+    Number(max?.n ?? 0) + 1,
+  ]);
+  return json({ ok: true });
+}
+
+async function toggleHabit(viewer: Viewer, body: Record<string, unknown>) {
+  const habitId = str(body.habit_id);
+  const today = str(body.logged_on) || studioToday();
+  const habit = await sqlOne<Record<string, unknown>>(
+    `select h.* from habits h join clients c on c.id = h.client_id
+     where h.id = $1 and c.scope = $2`,
+    [habitId, viewer.scope],
+  );
+  if (!habit) return notFound("Habit not found");
+  if (viewer.kind === "client" && viewer.clientId !== String(habit.client_id)) return notFound("Habit not found");
+  const existing = await sqlOne<{ id: string; completed: boolean }>(
+    "select id, completed from habit_logs where habit_id = $1 and logged_on = $2::date",
+    [habitId, today],
+  );
+  if (existing) {
+    await sql("update habit_logs set completed = $1 where id = $2", [!existing.completed, existing.id]);
+  } else {
+    await sql(
+      "insert into habit_logs (id, habit_id, client_id, logged_on, completed) values ($1,$2,$3,$4,true)",
+      [randomUUID(), habitId, habit.client_id, today],
+    );
+  }
+  return json({ ok: true });
+}
+
+async function startSession(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const workoutId = str(body.workout_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  const open = await sqlOne<Record<string, unknown>>(
+    `select * from workout_sessions
+     where client_id = $1 and workout_id = $2 and status = 'in_progress'
+     order by started_at desc limit 1`,
+    [clientId, workoutId],
+  );
+  if (open) return getSession(viewer, String(open.id));
+  const id = randomUUID();
+  await sql(
+    "insert into workout_sessions (id, client_id, workout_id, status) values ($1,$2,$3,'in_progress')",
+    [id, clientId, workoutId],
+  );
+  return getSession(viewer, id);
+}
+
+async function getSession(viewer: Viewer, sessionId: string) {
+  const session = await sqlOne<Record<string, unknown>>(
+    `select s.*, w.name as workout_name, w.focus, w.week_number, w.day_number, c.name as client_name
+     from workout_sessions s
+     join workouts w on w.id = s.workout_id
+     join clients c on c.id = s.client_id
+     where s.id = $1 and c.scope = $2`,
+    [sessionId, viewer.scope],
+  );
+  if (!session) return notFound("Session not found");
+  if (viewer.kind === "client" && viewer.clientId !== String(session.client_id)) return notFound("Session not found");
+  const exercises = await sql<Record<string, unknown>>(
+    `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+     from workout_exercises we
+     join exercises e on e.id = we.exercise_id
+     where we.workout_id = $1
+     order by we.sort_order`,
+    [session.workout_id],
+  );
+  const logs = await sql(
+    "select * from set_logs where session_id = $1 order by set_number",
+    [sessionId],
+  );
+  const previous = await sqlOne<Record<string, unknown>>(
+    `select id from workout_sessions
+     where client_id = $1 and workout_id = $2 and status = 'completed' and id <> $3
+     order by completed_at desc nulls last limit 1`,
+    [session.client_id, session.workout_id, sessionId],
+  );
+  let previousLogs: unknown[] = [];
+  if (previous) {
+    previousLogs = await sql("select * from set_logs where session_id = $1", [previous.id]);
+  } else {
+    const priorWorkout = await sqlOne<Record<string, unknown>>(
+      `select w.id from workouts w
+       join workout_sessions s on s.workout_id = w.id
+       where s.client_id = $1 and s.status = 'completed' and w.day_number = $2 and w.program_id = (
+         select program_id from workouts where id = $3
+       )
+       order by s.completed_at desc nulls last limit 1`,
+      [session.client_id, session.day_number, session.workout_id],
+    );
+    if (priorWorkout) {
+      const priorSession = await sqlOne<{ id: string }>(
+        `select id from workout_sessions where client_id = $1 and workout_id = $2 and status = 'completed'
+         order by completed_at desc limit 1`,
+        [session.client_id, priorWorkout.id],
+      );
+      if (priorSession) {
+        previousLogs = await sql(
+          `select sl.*, we.exercise_id
+           from set_logs sl
+           join workout_exercises we on we.id = sl.workout_exercise_id
+           where sl.session_id = $1`,
+          [priorSession.id],
+        );
+      }
+    }
+  }
+  return json({ session, exercises, logs, previousLogs });
+}
+
+async function logSet(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
+  const session = await sessionInScope(viewer, sessionId);
+  if (!session) return notFound("Session not found");
+  const workoutExerciseId = str(body.workout_exercise_id);
+  const setNumber = num(body.set_number);
+  if (!workoutExerciseId || setNumber < 1) return badRequest("Set details are required");
+  await sql(
+    `insert into set_logs (id, session_id, workout_exercise_id, set_number, weight, reps, completed)
+     values ($1,$2,$3,$4,$5,$6,$7)
+     on conflict (session_id, workout_exercise_id, set_number)
+     do update set weight = excluded.weight, reps = excluded.reps, completed = excluded.completed`,
+    [
+      randomUUID(),
+      sessionId,
+      workoutExerciseId,
+      setNumber,
+      body.weight === "" || body.weight === undefined ? null : num(body.weight),
+      body.reps === "" || body.reps === undefined ? null : num(body.reps),
+      body.completed !== false,
+    ],
+  );
+  return getSession(viewer, sessionId);
+}
+
+async function completeSession(viewer: Viewer, sessionId: string) {
+  const session = await sessionInScope(viewer, sessionId);
+  if (!session) return notFound("Session not found");
+  await sql(
+    "update workout_sessions set status = 'completed', completed_at = now() where id = $1",
+    [sessionId],
+  );
+  return getSession(viewer, sessionId);
+}
+
+async function getNutrition(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const day = url.searchParams.get("date") || studioToday();
+  const client = await clientInScope(viewer, clientId);
+  const logs = await sql(
+    "select * from nutrition_logs where client_id = $1 and logged_on = $2::date order by created_at",
+    [clientId, day],
+  );
+  const recent = await sql(
+    `select food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, max(created_at) as last_logged
+     from nutrition_logs
+     where client_id = $1
+     group by food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id
+     order by last_logged desc
+     limit 12`,
+    [clientId],
+  );
+  const frequent = await sql(
+    `select food_name, count(*)::int as times,
+            avg(calories) as calories, avg(protein) as protein, avg(carbs) as carbs, avg(fats) as fats,
+            max(serving_qty) as serving_qty, max(serving_unit) as serving_unit, max(servings) as servings
+     from nutrition_logs
+     where client_id = $1
+     group by food_name
+     order by times desc, food_name
+     limit 12`,
+    [clientId],
+  );
+  const water = await sqlOne(
+    "select ounces from water_logs where client_id = $1 and logged_on = $2::date",
+    [clientId, day],
+  );
+  const dayNote = await sqlOne(
+    "select body from nutrition_day_notes where client_id = $1 and logged_on = $2::date",
+    [clientId, day],
+  );
+  const dayTarget = await dayTargetFor(clientId, day);
+  const trainingWeekdays = await trainingWeekdaysForClient(clientId);
+  return json({
+    client,
+    day,
+    weekday: studioWeekday(day),
+    day_target: dayTarget,
+    training_weekdays: trainingWeekdays,
+    logs,
+    recent,
+    frequent,
+    water_oz: Number((water as { ounces?: number } | null)?.ounces ?? 0),
+    day_note: (dayNote as { body?: string } | null)?.body ?? "",
+  });
+}
+
+function trainingWeekdaysFromDays(daysPerWeek: number | null | undefined) {
+  return (daysPerWeek ?? 4) >= 5 ? [1, 2, 3, 4, 5] : [1, 2, 4, 5];
+}
+
+async function trainingWeekdaysForProgram(programId: string | null) {
+  if (!programId) return trainingWeekdaysFromDays(4);
+  const program = await sqlOne<{ days_per_week: number }>(
+    "select days_per_week from programs where id = $1",
+    [programId],
+  );
+  return trainingWeekdaysFromDays(program?.days_per_week);
+}
+
+async function trainingWeekdaysForClient(clientId: string) {
+  const row = await sqlOne<{ days_per_week: number | null }>(
+    `select p.days_per_week
+     from clients c
+     left join programs p on p.id = c.program_id
+     where c.id = $1`,
+    [clientId],
+  );
+  return trainingWeekdaysFromDays(row?.days_per_week);
+}
+
+async function dayTargetFor(clientId: string, day: string) {
+  const weekday = studioWeekday(day);
+  const row = await sqlOne<{
+    weekday: number;
+    day_type: string;
+    calorie_target: number;
+    protein_target: number;
+    carb_target: number;
+    fat_target: number;
+  }>(
+    `select weekday, day_type, calorie_target, protein_target, carb_target, fat_target
+     from client_day_targets where client_id = $1 and weekday = $2`,
+    [clientId, weekday],
+  );
+  if (row) return row;
+  const client = await sqlOne<{
+    calorie_target: number;
+    protein_target: number;
+    carb_target: number;
+    fat_target: number;
+  }>("select calorie_target, protein_target, carb_target, fat_target from clients where id = $1", [
+    clientId,
+  ]);
+  return {
+    weekday,
+    day_type: "Custom",
+    calorie_target: client?.calorie_target ?? 1800,
+    protein_target: client?.protein_target ?? 120,
+    carb_target: client?.carb_target ?? 160,
+    fat_target: client?.fat_target ?? 55,
+  };
+}
+
+async function seedDayTargets(
+  clientId: string,
+  targets: { calorie_target: number; protein_target: number; carb_target: number; fat_target: number },
+  trainingDays = [1, 2, 4, 5],
+) {
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const training = trainingDays.includes(weekday);
+    await sql(
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (client_id, weekday) do nothing`,
+      [
+        randomUUID(),
+        clientId,
+        weekday,
+        training ? "Training Day" : "Rest Day",
+        training ? targets.calorie_target : Math.max(targets.calorie_target - 200, 1200),
+        targets.protein_target,
+        training ? targets.carb_target : Math.max(targets.carb_target - 40, 60),
+        targets.fat_target,
+      ],
+    );
+  }
+}
+
+async function getDayTargets(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const rows = await sql(
+    `select * from client_day_targets where client_id = $1 order by weekday`,
+    [clientId],
+  );
+  return json(rows);
+}
+
+async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const days = Array.isArray(body.days) ? body.days : [];
+  for (const raw of days) {
+    if (!raw || typeof raw !== "object") continue;
+    const day = raw as Record<string, unknown>;
+    const weekday = num(day.weekday);
+    if (weekday < 1 || weekday > 7) continue;
+    await sql(
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (client_id, weekday) do update set
+         day_type = excluded.day_type,
+         calorie_target = excluded.calorie_target,
+         protein_target = excluded.protein_target,
+         carb_target = excluded.carb_target,
+         fat_target = excluded.fat_target`,
+      [
+        randomUUID(),
+        clientId,
+        weekday,
+        str(day.day_type, "Custom") || "Custom",
+        num(day.calorie_target, 1800),
+        num(day.protein_target, 120),
+        num(day.carb_target, 160),
+        num(day.fat_target, 55),
+      ],
+    );
+  }
+  return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
+}
+
+async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const fromWeekday = num(body.from_weekday, 1);
+  const source = await sqlOne<Record<string, unknown>>(
+    "select * from client_day_targets where client_id = $1 and weekday = $2",
+    [clientId, fromWeekday],
+  );
+  if (!source) return badRequest("Choose a day to copy from");
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    await sql(
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (client_id, weekday) do update set
+         day_type = excluded.day_type,
+         calorie_target = excluded.calorie_target,
+         protein_target = excluded.protein_target,
+         carb_target = excluded.carb_target,
+         fat_target = excluded.fat_target`,
+      [
+        randomUUID(),
+        clientId,
+        weekday,
+        source.day_type,
+        source.calorie_target,
+        source.protein_target,
+        source.carb_target,
+        source.fat_target,
+      ],
+    );
+  }
+  return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
+}
+
+async function presetDayTargets(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const trainingDays = Array.isArray(body.training_days)
+    ? body.training_days.map((value) => num(value)).filter((value) => value >= 1 && value <= 7)
+    : [1, 2, 4, 5];
+  const training = (body.training ?? {}) as Record<string, unknown>;
+  const rest = (body.rest ?? {}) as Record<string, unknown>;
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const isTraining = trainingDays.includes(weekday);
+    const source = isTraining ? training : rest;
+    await sql(
+      `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (client_id, weekday) do update set
+         day_type = excluded.day_type,
+         calorie_target = excluded.calorie_target,
+         protein_target = excluded.protein_target,
+         carb_target = excluded.carb_target,
+         fat_target = excluded.fat_target`,
+      [
+        randomUUID(),
+        clientId,
+        weekday,
+        isTraining ? "Training Day" : "Rest Day",
+        num(source.calorie_target, isTraining ? 1800 : 1600),
+        num(source.protein_target, 120),
+        num(source.carb_target, isTraining ? 160 : 120),
+        num(source.fat_target, 55),
+      ],
+    );
+  }
+  return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
+}
+
+async function searchExternalFoods(url: URL) {
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  const foods = await searchOpenFoodFacts(q);
+  return json({ foods, source: foods.length ? "open-food-facts" : "unavailable" });
+}
+
+async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const meal = str(body.meal_type);
+  const food = str(body.food_name) || (bool(body.quick_add) ? "Quick add" : "");
+  if (!MEALS.has(meal) || !food) return badRequest("Meal and food name are required");
+  await sql(
+    `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [
+      randomUUID(),
+      clientId,
+      str(body.logged_on) || studioToday(),
+      meal,
+      food,
+      num(body.calories),
+      num(body.protein),
+      num(body.carbs),
+      num(body.fats),
+      num(body.serving_qty, 1),
+      str(body.serving_unit, "serving") || "serving",
+      num(body.servings, 1),
+      str(body.food_id) || null,
+    ],
+  );
+  if (bool(body.save_food)) {
+    await sql(
+      `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats)],
+    );
+  }
+  return json({ ok: true });
+}
+
+async function copyNutritionDay(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const toDay = str(body.to_day) || studioToday();
+  const fromDay = str(body.from_day) || addDays(toDay, -1);
+  const logs = await sql<Record<string, unknown>>(
+    "select * from nutrition_logs where client_id = $1 and logged_on = $2::date",
+    [clientId, fromDay],
+  );
+  for (const log of logs) {
+    await sql(
+      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [
+        randomUUID(),
+        clientId,
+        toDay,
+        log.meal_type,
+        log.food_name,
+        log.calories,
+        log.protein,
+        log.carbs,
+        log.fats,
+        log.serving_qty,
+        log.serving_unit,
+        log.servings,
+        log.food_id,
+      ],
+    );
+  }
+  return json({ ok: true, copied: logs.length });
+}
+
+async function copyNutritionMeal(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const meal = str(body.meal_type);
+  if (!MEALS.has(meal)) return badRequest("Meal is required");
+  const toDay = str(body.to_day) || studioToday();
+  const fromDay = str(body.from_day) || addDays(toDay, -1);
+  const logs = await sql<Record<string, unknown>>(
+    "select * from nutrition_logs where client_id = $1 and logged_on = $2::date and meal_type = $3",
+    [clientId, fromDay, meal],
+  );
+  for (const log of logs) {
+    await sql(
+      `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [
+        randomUUID(),
+        clientId,
+        toDay,
+        meal,
+        log.food_name,
+        log.calories,
+        log.protein,
+        log.carbs,
+        log.fats,
+        log.serving_qty,
+        log.serving_unit,
+        log.servings,
+        log.food_id,
+      ],
+    );
+  }
+  return json({ ok: true, copied: logs.length });
+}
+
+async function searchFoodLibrary(viewer: Viewer, url: URL) {
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  if (!q) {
+    return json(
+      await sql("select * from food_library where scope = $1 order by category, name", [viewer.scope]),
+    );
+  }
+  return json(
+    await sql(
+      `select * from food_library
+       where scope = $1 and (name ilike $2 or category ilike $2)
+       order by name
+       limit 30`,
+      [viewer.scope, `%${q}%`],
+    ),
+  );
+}
+
+async function getWater(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const day = url.searchParams.get("date") || studioToday();
+  const row = await sqlOne<{ ounces: number }>(
+    "select ounces from water_logs where client_id = $1 and logged_on = $2::date",
+    [clientId, day],
+  );
+  return json({ ounces: Number(row?.ounces ?? 0) });
+}
+
+async function setWater(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const day = str(body.logged_on) || studioToday();
+  const ounces = Math.max(0, num(body.ounces));
+  await sql(
+    `insert into water_logs (id, client_id, logged_on, ounces)
+     values ($1,$2,$3,$4)
+     on conflict (client_id, logged_on) do update set ounces = excluded.ounces`,
+    [randomUUID(), clientId, day, ounces],
+  );
+  return json({ ok: true, ounces });
+}
+
+async function getNutritionNotes(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const day = url.searchParams.get("date") || studioToday();
+  const row = await sqlOne<{ body: string }>(
+    "select body from nutrition_day_notes where client_id = $1 and logged_on = $2::date",
+    [clientId, day],
+  );
+  return json({ body: row?.body ?? "" });
+}
+
+async function saveNutritionNotes(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const day = str(body.logged_on) || studioToday();
+  await sql(
+    `insert into nutrition_day_notes (id, client_id, logged_on, body, updated_at)
+     values ($1,$2,$3,$4, now())
+     on conflict (client_id, logged_on) do update set body = excluded.body, updated_at = now()`,
+    [randomUUID(), clientId, day, str(body.body)],
+  );
+  return json({ ok: true });
+}
+
+async function deleteNutrition(viewer: Viewer, id: string) {
+  const row = await sqlOne<{ id: string; client_id: string }>(
+    `select n.id, n.client_id from nutrition_logs n join clients c on c.id = n.client_id
+     where n.id = $1 and c.scope = $2`,
+    [id, viewer.scope],
+  );
+  if (!row) return notFound("Food log not found");
+  if (viewer.kind === "client" && viewer.clientId !== row.client_id) return notFound("Food log not found");
+  await sql("delete from nutrition_logs where id = $1", [id]);
+  return json({ ok: true });
+}
+
+async function listFoods(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  return json(await sql("select * from saved_foods where client_id = $1 order by food_name", [clientId]));
+}
+
+async function saveFood(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const food = str(body.food_name);
+  if (!food) return badRequest("Food name is required");
+  await sql(
+    `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats)
+     values ($1,$2,$3,$4,$5,$6,$7)`,
+    [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats)],
+  );
+  return json({ ok: true });
+}
+
+async function getStats(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const rows = await sql<Record<string, unknown>>(
+    "select * from body_stats where client_id = $1 order by logged_on, id",
+    [clientId],
+  );
+  return json(rows.map((row) => ({ ...row, logged_on: dateOnly(row.logged_on) })));
+}
+
+async function addStat(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const day = str(body.logged_on) || studioToday();
+  const weight = optionalNum(body.weight);
+  const bodyFat = optionalNum(body.body_fat_pct);
+  const muscle = optionalNum(body.skeletal_muscle_mass);
+  const existing = await sqlOne<{ id: string }>(
+    "select id from body_stats where client_id = $1 and logged_on = $2::date order by id desc limit 1",
+    [clientId, day],
+  );
+  if (existing) {
+    await sql(
+      `update body_stats set
+         weight = coalesce($1, weight),
+         body_fat_pct = coalesce($2, body_fat_pct),
+         skeletal_muscle_mass = coalesce($3, skeletal_muscle_mass),
+         notes = case when $4 = '' then notes else $4 end
+       where id = $5`,
+      [weight, bodyFat, muscle, str(body.notes), existing.id],
+    );
+    await sql(
+      "delete from body_stats where client_id = $1 and logged_on = $2::date and id <> $3",
+      [clientId, day, existing.id],
+    );
+  } else {
+    await sql(
+      `insert into body_stats (id, client_id, logged_on, weight, body_fat_pct, skeletal_muscle_mass, notes)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [randomUUID(), clientId, day, weight, bodyFat, muscle, str(body.notes)],
+    );
+  }
+  return json({ ok: true });
+}
+
+function optionalNum(value: unknown): number | null {
+  if (value === "" || value === undefined || value === null) return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+async function getPhotos(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const rows = await sql<Record<string, unknown>>(
+    "select id, client_id, logged_on, caption, media_id from progress_photos where client_id = $1 order by logged_on desc",
+    [clientId],
+  );
+  return json(rows.map((row) => ({ ...row, logged_on: dateOnly(row.logged_on) })));
+}
+
+async function addPhoto(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  await sql(
+    "insert into progress_photos (id, client_id, logged_on, caption, media_id) values ($1,$2,$3,$4,$5)",
+    [
+      randomUUID(),
+      clientId,
+      str(body.logged_on) || studioToday(),
+      str(body.caption),
+      str(body.media_id) || null,
+    ],
+  );
+  return json({ ok: true });
+}
+
+async function getMessages(viewer: Viewer, url: URL) {
+  const clientId = viewer.kind === "client" ? viewer.clientId ?? null : url.searchParams.get("clientId");
+  if (clientId) {
+    const client = await clientInScope(viewer, clientId);
+    if (!client) return notFound("Client not found");
+    await sql(
+      "update messages set read_at = now() where client_id = $1 and sender_role = 'client' and read_at is null",
+      [clientId],
+    );
+    const messages = await sql(
+      "select * from messages where client_id = $1 order by created_at",
+      [clientId],
+    );
+    return json({ client, messages });
+  }
+  const threads = await sql(
+    `select c.id, c.name, c.coach_id, co.name as coach_name,
+            (select body from messages m where m.client_id = c.id order by created_at desc limit 1) as last_body,
+            (select created_at from messages m where m.client_id = c.id order by created_at desc limit 1) as last_at,
+            (select count(*) from messages m where m.client_id = c.id and m.sender_role = 'client' and m.read_at is null) as unread
+     from clients c
+     left join coaches co on co.id = c.coach_id
+     where c.scope = $1
+     order by last_at desc nulls last, c.name`,
+    [viewer.scope],
+  );
+  return json({ threads });
+}
+
+async function sendMessage(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = viewer.kind === "client" ? viewer.clientId ?? "" : str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const text = str(body.body);
+  if (!text) return badRequest("Message cannot be empty");
+  if (text.length > 4000) return badRequest("Message is too long");
+  const senderRole = viewer.kind === "client" || str(body.sender_role) === "client" ? "client" : "coach";
+  const coach = await sqlOne<{ name: string }>("select name from coaches where id = $1", [
+    client.coach_id,
+  ]);
+  await sql(
+    `insert into messages (id, client_id, coach_id, sender_role, sender_name, body)
+     values ($1,$2,$3,$4,$5,$6)`,
+    [
+      randomUUID(),
+      clientId,
+      client.coach_id,
+      senderRole,
+      senderRole === "client" ? client.name : coach?.name ?? "Coach",
+      text,
+    ],
+  );
+  return json({ ok: true });
+}
+
+function quoteCheckout(body: Record<string, unknown>) {
+  const plan = str(body.plan) === "yearly" ? "yearly" : "monthly";
+  const promo = str(body.promo_code).toUpperCase();
+  const state = str(body.buyer_state).toUpperCase();
+  const monthly = promo === "DEC39" ? 3900 : 4900;
+  const subtotal = plan === "yearly" ? 29900 : monthly;
+  const wa = state === "WA";
+  const tax = wa ? Math.round(subtotal * WA_TAX_RATE) : 0;
+  return json({
+    plan,
+    promo_applied: promo === "DEC39" && plan === "monthly",
+    promo_code: promo || null,
+    subtotal_cents: subtotal,
+    tax_cents: tax,
+    total_cents: subtotal + tax,
+    tax_rate: wa ? WA_TAX_RATE : 0,
+    tax_label: wa
+      ? "Estimated WA sales tax · Spokane Valley 9.0%"
+      : "WA sales tax · $0 for out-of-state buyers",
+    stripe_ready: true,
+  });
+}
+
+async function completeCheckout(viewer: Viewer, body: Record<string, unknown>) {
+  const programId = str(body.program_id);
+  const program = await sqlOne("select id from programs where id = $1 and scope = $2", [
+    programId,
+    viewer.scope,
+  ]);
+  if (!program) return notFound("Program not found");
+  const name = str(body.buyer_name);
+  const email = str(body.buyer_email);
+  const state = str(body.buyer_state).toUpperCase();
+  if (!name || !email || state.length !== 2) return badRequest("Name, email, and state are required");
+  const quoteResponse = quoteCheckout(body);
+  const quote = (await quoteResponse.json()) as {
+    plan: string;
+    subtotal_cents: number;
+    tax_cents: number;
+    total_cents: number;
+    tax_label: string;
+  };
+  const id = randomUUID();
+  await sql(
+    `insert into checkout_orders (id, scope, program_id, buyer_name, buyer_email, buyer_state, plan, promo_code, subtotal_cents, tax_cents, total_cents, tax_label, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'demo_paid')`,
+    [
+      id,
+      viewer.scope,
+      programId,
+      name,
+      email,
+      state,
+      quote.plan,
+      str(body.promo_code).toUpperCase() || null,
+      quote.subtotal_cents,
+      quote.tax_cents,
+      quote.total_cents,
+      quote.tax_label,
+    ],
+  );
+  return json({ order_id: id, ...quote, status: "demo_paid" });
+}
+
+async function uploadMedia(request: Request, viewer: Viewer) {
+  const form = await request.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return badRequest("Choose a file");
+  if (file.size > 6 * 1024 * 1024) return badRequest("File must be 6 MB or smaller");
+  const mime = file.type || "application/octet-stream";
+  if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+    return badRequest("Upload an image or video clip");
+  }
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const id = randomUUID();
+  await sql(
+    "insert into media (id, scope, mime, filename, bytes) values ($1,$2,$3,$4,$5)",
+    [id, viewer.scope, mime, file.name.slice(0, 180), bytes],
+  );
+  return json({ id, mime, filename: file.name }, 201);
+}

@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from "next";
+import { Fraunces, Nunito_Sans } from "next/font/google";
+import { Chrome } from "@/components/chrome";
+import { PwaRegister } from "@/components/pwa";
+import { SessionProvider } from "@/components/session";
+import "./globals.css";
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-fraunces",
+});
+
+const nunito = Nunito_Sans({
+  subsets: ["latin"],
+  variable: "--font-nunito",
+});
+
+export const metadata: Metadata = {
+  title: "APF Wellness",
+  description: "Coaching and workout app for APF Wellness, a women's strength and wellness studio in Spokane Valley.",
+  applicationName: "APF Wellness",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "APF Wellness",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#111111",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body className={`${fraunces.variable} ${nunito.variable} antialiased`}>
+        <SessionProvider>
+          <PwaRegister />
+          <Chrome>{children}</Chrome>
+        </SessionProvider>
+      </body>
+    </html>
+  );
+}
