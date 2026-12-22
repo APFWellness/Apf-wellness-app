@@ -32,19 +32,16 @@ export async function requireViewer(request: Request): Promise<Viewer | Response
     identityKind: identity.kind,
     appVisibility,
     teamRole,
-    isOwner: isVerifiedOwner(identity.kind, appVisibility, teamRole),
+    isOwner: isVerifiedOwner(identity),
   };
 }
 
-/** Grok Build identity has no isOwner flag. A private-app person, or a team admin, is the closest verified owner. */
-export function isVerifiedOwner(
-  kind: "person" | "key",
-  appVisibility: "private" | "team" | "public" | undefined,
-  teamRole: "admin" | "member" | "service" | undefined,
-): boolean {
-  if (kind !== "person") return false;
-  if (appVisibility === "private") return true;
-  return appVisibility === "team" && teamRole === "admin";
+/** Fail closed unless OWNER_EMAIL is set and matches the verified signed-in email. */
+export function isVerifiedOwner(identity: { email?: string }): boolean {
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() ?? "";
+  const signedIn = identity.email?.trim().toLowerCase() ?? "";
+  if (!ownerEmail || !signedIn) return false;
+  return signedIn === ownerEmail;
 }
 
 export function json(data: unknown, status = 200): Response {

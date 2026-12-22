@@ -13,7 +13,7 @@ The app uses Postgres when `DATABASE_URL` is set. Locally it stores data in `.pg
 
 Sign in at `/login`. Trainer and client accounts start with no password.
 
-Grok Build identity does not expose an `isOwner` flag. The app treats a verified person on this private app, or a team admin, as the studio owner. On first launch, that owner opens `/login` and sets the Admin password for Amy Brantner (`fitbodybyamy@gmail.com`), even if the Grok Bot sign-in email is different. After that, an Admin trainer uses **Team & Client Access** to create a one-time setup link or set a password for each trainer and client. Setup links open `/setup?token=...`, expire after 7 days, and work once.
+Admin bootstrap requires the `OWNER_EMAIL` app secret to match the verified signed-in Grok Bot email. If `OWNER_EMAIL` is unset or empty, bootstrap fails closed and no one can claim the Admin account that way. When it matches, that owner opens `/login` and sets the Admin password for Amy Brantner (`fitbodybyamy@gmail.com`). After that, an Admin trainer uses **Team & Client Access** to create a one-time setup link or set a password for each trainer and client. Setup links open `/setup?token=...`, expire after 7 days, and work once.
 
 Nutrition diaries use each client's Monday–Sunday calorie and macro targets. Food search reads the seeded studio library first, then Open Food Facts with no API key, and keeps the local results if that lookup is slow or offline.
 

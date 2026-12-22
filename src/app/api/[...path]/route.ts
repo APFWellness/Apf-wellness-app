@@ -2340,11 +2340,31 @@ async function uploadMedia(request: Request, viewer: Viewer) {
   const form = await request.formData();
   const file = form.get("file");
   if (!(file instanceof File)) return badRequest("Choose a file");
-  if (file.size > 6 * 1024 * 1024) return badRequest("File must be 6 MB or smaller");
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = sniffMediaType(bytes);
   if (!mime) {
     return badRequest("Upload a JPEG, PNG, GIF, WebP, MP4, WebM, or QuickTime file");
+  }
+  const image = mime.startsWith("image/");
+  const maxBytes = image ? 5 * 1024 * 1024 : 6 * 1024 * 1024;
+  if (bytes.length > maxBytes) {
+    return json({ error: image ? "Images must be 5 MB or smaller" : "Videos must be 6 MB or smaller" }, 413);
+  }
+  if (viewer.kind === "client") {
+    const usage = await sqlOne<{ files: string; bytes: string; recent: string }>(
+      `select count(*)::text as files,
+              coalesce(sum(octet_length(bytes)), 0)::text as bytes,
+              count(*) filter (where created_at > now() - interval '1 hour')::text as recent
+       from media
+       where scope = $1 and uploaded_by = $2`,
+      [viewer.scope, viewer.sub],
+    );
+    if (Number(usage?.recent ?? 0) >= 10) {
+      return json({ error: "Upload limit reached. Try again in an hour." }, 429);
+    }
+    if (Number(usage?.files ?? 0) >= 50 || Number(usage?.bytes ?? 0) + bytes.length > 50 * 1024 * 1024) {
+      return json({ error: "This account has reached its photo storage limit." }, 413);
+    }
   }
   const id = randomUUID();
   await sql(
