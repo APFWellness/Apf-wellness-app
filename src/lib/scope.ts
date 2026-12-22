@@ -139,8 +139,8 @@ async function cloneProductionToPreview(): Promise<void> {
     const next = randomUUID();
     mediaMap.set(String(row.id), next);
     await sql(
-      "insert into media (id, scope, mime, filename, bytes, created_at) values ($1,$2,$3,$4,$5,$6)",
-      [next, "preview", row.mime, row.filename, row.bytes, row.created_at],
+      "insert into media (id, scope, mime, filename, bytes, created_at, uploaded_by) values ($1,$2,$3,$4,$5,$6,$7)",
+      [next, "preview", row.mime, row.filename, row.bytes, row.created_at, row.uploaded_by ?? null],
     );
   }
   for (const row of exercises) {

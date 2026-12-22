@@ -3,6 +3,7 @@ import { badRequest, json, notFound, requireViewer, type Viewer } from "@/lib/au
 import { sql, sqlOne } from "@/lib/db";
 import { addDays, dateOnly, startOfWeek, studioToday, studioWeekday } from "@/lib/dates";
 import { searchOpenFoodFacts } from "@/lib/food-search";
+import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
 import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
 import {
@@ -113,8 +114,15 @@ async function handleAuth(method: string, path: string[], request: Request, scop
         account.id,
       ]);
     } else if (action === "login" && method === "POST") {
+      if (await loginLocked(scope, "client", email)) {
+        return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+      }
       if (!account.password_hash) return badRequest("Create a password for this account first");
-      if (!verifyPassword(password, account.password_hash)) return json({ error: "Email or password is incorrect" }, 401);
+      if (!verifyPassword(password, account.password_hash)) {
+        await recordLoginFailure(scope, "client", email);
+        return json({ error: "Email or password is incorrect" }, 401);
+      }
+      await clearLoginFailures(scope, "client", email);
     } else {
       return notFound();
     }
@@ -143,8 +151,15 @@ async function handleAuth(method: string, path: string[], request: Request, scop
       trainer.id,
     ]);
   } else if (action === "login" && method === "POST") {
+    if (await loginLocked(scope, "trainer", email)) {
+      return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+    }
     if (!trainer.password_hash) return badRequest("Create a password for this account first");
-    if (!verifyPassword(password, trainer.password_hash)) return json({ error: "Email or password is incorrect" }, 401);
+    if (!verifyPassword(password, trainer.password_hash)) {
+      await recordLoginFailure(scope, "trainer", email);
+      return json({ error: "Email or password is incorrect" }, 401);
+    }
+    await clearLoginFailures(scope, "trainer", email);
   } else {
     return notFound();
   }
@@ -1997,6 +2012,17 @@ async function addPhoto(viewer: Viewer, body: Record<string, unknown>) {
   const clientId = str(body.client_id);
   const client = await clientInScope(viewer, clientId);
   if (!client) return notFound("Client not found");
+  const mediaId = str(body.media_id) || null;
+  if (mediaId) {
+    const media = await sqlOne<{ id: string; uploaded_by: string | null }>(
+      "select id, uploaded_by from media where id = $1 and scope = $2",
+      [mediaId, viewer.scope],
+    );
+    if (!media) return notFound("Photo not found");
+    if (viewer.kind === "client" && media.uploaded_by !== viewer.sub) {
+      return notFound("Photo not found");
+    }
+  }
   await sql(
     "insert into progress_photos (id, client_id, logged_on, caption, media_id) values ($1,$2,$3,$4,$5)",
     [
@@ -2004,7 +2030,7 @@ async function addPhoto(viewer: Viewer, body: Record<string, unknown>) {
       clientId,
       str(body.logged_on) || studioToday(),
       str(body.caption),
-      str(body.media_id) || null,
+      mediaId,
     ],
   );
   return json({ ok: true });
@@ -2141,8 +2167,8 @@ async function uploadMedia(request: Request, viewer: Viewer) {
   }
   const id = randomUUID();
   await sql(
-    "insert into media (id, scope, mime, filename, bytes) values ($1,$2,$3,$4,$5)",
-    [id, viewer.scope, mime, file.name.slice(0, 180), bytes],
+    "insert into media (id, scope, mime, filename, bytes, uploaded_by) values ($1,$2,$3,$4,$5,$6)",
+    [id, viewer.scope, mime, file.name.slice(0, 180), bytes, viewer.sub],
   );
   return json({ id, mime, filename: file.name }, 201);
 }
