@@ -10,6 +10,7 @@ const coachLinks = [
   { href: "/coach/programs", label: "Programs" },
   { href: "/coach/exercises", label: "Library" },
   { href: "/coach/messages", label: "Messages" },
+  { href: "/coach/access", label: "Access" },
   { href: "/store", label: "Store" },
 ];
 
@@ -27,16 +28,18 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const { me, error, signedOut, ready, setView, setClient, signOut } = useSession();
   const standaloneClient = me?.viewer.kind === "client" || me?.viewer.role === "Client";
   const clientMode = standaloneClient || pathname.startsWith("/client") || (pathname === "/store" && me?.prefs.view_mode === "client");
-  const links = clientMode ? clientLinks : coachLinks;
+  const isAdmin = me?.viewer.kind !== "client" && me?.viewer.role === "Admin";
+  const links = clientMode ? clientLinks : coachLinks.filter((link) => link.href !== "/coach/access" || isAdmin);
+  const publicAuth = pathname === "/login" || pathname === "/setup";
 
   useEffect(() => {
-    if (signedOut && pathname !== "/login") router.replace("/login");
+    if (signedOut && !publicAuth) router.replace("/login");
     if (standaloneClient && (pathname.startsWith("/coach") || pathname === "/store" || pathname === "/")) {
       router.replace("/client");
     }
-  }, [signedOut, standaloneClient, pathname, router]);
+  }, [signedOut, standaloneClient, pathname, router, publicAuth]);
 
-  if (pathname === "/login") return <>{children}</>;
+  if (publicAuth) return <>{children}</>;
   if (!ready) return <p className="p-6">Opening the studio…</p>;
   if (signedOut) return <p className="p-6">Opening sign in…</p>;
   if (standaloneClient && (pathname.startsWith("/coach") || pathname === "/store")) {
@@ -145,7 +148,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur ${clientMode ? "" : "md:hidden"}`}>
-        <div className="mx-auto grid max-w-6xl grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)]">
+        <div className={`mx-auto grid max-w-6xl px-1 pb-[env(safe-area-inset-bottom)] ${links.length > 5 ? "grid-cols-3" : "grid-cols-5"}`}>
           {links.map((link) => {
             const active = pathname === link.href || (link.href !== "/client" && link.href !== "/coach" && pathname.startsWith(link.href));
             return (

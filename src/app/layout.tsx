@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Nunito_Sans } from "next/font/google";
+import { Cormorant_Garamond, Fraunces, Nunito_Sans } from "next/font/google";
 import { Chrome } from "@/components/chrome";
 import { PwaRegister } from "@/components/pwa";
 import { SessionProvider } from "@/components/session";
@@ -13,6 +13,12 @@ const fraunces = Fraunces({
 const nunito = Nunito_Sans({
   subsets: ["latin"],
   variable: "--font-nunito",
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cormorant",
 });
 
 export const metadata: Metadata = {
@@ -41,7 +47,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${fraunces.variable} ${nunito.variable} antialiased`}>
+      <body className={`${fraunces.variable} ${nunito.variable} ${cormorant.variable} antialiased`}>
         <SessionProvider>
           <PwaRegister />
           <Chrome>{children}</Chrome>

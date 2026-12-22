@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { badRequest, json, notFound, requireViewer, type Viewer } from "@/lib/auth";
 import { sql, sqlOne } from "@/lib/db";
 import { addDays, dateOnly, startOfWeek, studioToday, studioWeekday } from "@/lib/dates";
@@ -14,6 +14,7 @@ import {
   createSession,
   deleteSession,
   hashPassword,
+  hashToken,
   sessionCookie,
   trainerFromRequest,
   verifyPassword,
@@ -47,7 +48,7 @@ async function handle(request: Request, context: Ctx, method: string) {
   const { path } = await context.params;
   const url = new URL(request.url);
   try {
-    if (path[0] === "auth") return await handleAuth(method, path, request, identity.scope);
+    if (path[0] === "auth") return await handleAuth(method, path, request, identity);
     const trainer = await trainerFromRequest(request, identity.scope);
     const client = trainer ? null : await clientFromRequest(request, identity.scope);
     if (!trainer && !client && path[0] === "me" && method === "GET") return json({ signed_out: true });
@@ -85,11 +86,20 @@ function authResponse(body: Record<string, unknown>, cookies: string[], status =
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-async function handleAuth(method: string, path: string[], request: Request, scope: string) {
+const OWNER_ADMIN_EMAIL = "fitbodybyamy@gmail.com";
+
+async function handleAuth(method: string, path: string[], request: Request, identity: Viewer) {
+  const scope = identity.scope;
   const action = path[1];
   if (action === "logout" && method === "POST") {
     await deleteSession(request);
     return authResponse({ ok: true }, [clearSessionCookie(), clearSessionCookie(CLIENT_COOKIE)]);
+  }
+  if (action === "bootstrap" && method === "GET") {
+    return json(await ownerBootstrapStatus(identity));
+  }
+  if (action === "setup-token") {
+    return handleSetupToken(method, request, scope);
   }
   const body = await readJson(request);
   const email = str(body.email).trim().toLowerCase();
@@ -108,16 +118,13 @@ async function handleAuth(method: string, path: string[], request: Request, scop
     const password = str(body.password);
     if (password.length < 8) return badRequest("Use at least 8 characters");
     if (action === "setup" && method === "POST") {
-      if (account.password_hash) return badRequest("This account already has a password");
-      await sql("update client_accounts set password_hash = $1 where id = $2 and password_hash is null", [
-        hashPassword(password),
-        account.id,
-      ]);
-    } else if (action === "login" && method === "POST") {
+      return json({ error: "Ask Amy for a one-time setup link to create this password" }, 403);
+    }
+    if (action === "login" && method === "POST") {
       if (await loginLocked(scope, "client", email)) {
         return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
       }
-      if (!account.password_hash) return badRequest("Create a password for this account first");
+      if (!account.password_hash) return badRequest("This account needs a setup link from Amy");
       if (!verifyPassword(password, account.password_hash)) {
         await recordLoginFailure(scope, "client", email);
         return json({ error: "Email or password is incorrect" }, 401);
@@ -145,7 +152,10 @@ async function handleAuth(method: string, path: string[], request: Request, scop
   const password = str(body.password);
   if (password.length < 8) return badRequest("Use at least 8 characters");
   if (action === "setup" && method === "POST") {
-    if (trainer.password_hash) return badRequest("This account already has a password");
+    const bootstrap = await ownerBootstrapStatus(identity);
+    if (!bootstrap.available || email !== OWNER_ADMIN_EMAIL || trainer.email.toLowerCase() !== OWNER_ADMIN_EMAIL) {
+      return json({ error: "Ask Amy for a one-time setup link to create this password" }, 403);
+    }
     await sql("update trainer_accounts set password_hash = $1 where id = $2 and password_hash is null", [
       hashPassword(password),
       trainer.id,
@@ -154,7 +164,13 @@ async function handleAuth(method: string, path: string[], request: Request, scop
     if (await loginLocked(scope, "trainer", email)) {
       return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
     }
-    if (!trainer.password_hash) return badRequest("Create a password for this account first");
+    if (!trainer.password_hash) {
+      return badRequest(
+        email === OWNER_ADMIN_EMAIL
+          ? "The studio owner needs to set the Admin password first"
+          : "This account needs a setup link from Amy",
+      );
+    }
     if (!verifyPassword(password, trainer.password_hash)) {
       await recordLoginFailure(scope, "trainer", email);
       return json({ error: "Email or password is incorrect" }, 401);
@@ -169,6 +185,168 @@ async function handleAuth(method: string, path: string[], request: Request, scop
     sessionCookie(token, 60 * 60 * 24 * 14),
     clearSessionCookie(CLIENT_COOKIE),
   ]);
+}
+
+async function ownerBootstrapStatus(identity: Viewer) {
+  const adminReady = await sqlOne<{ id: string }>(
+    "select id from trainer_accounts where scope = $1 and role = 'Admin' and password_hash is not null limit 1",
+    [identity.scope],
+  );
+  const amy = await sqlOne<{ id: string; name: string; email: string; password_hash: string | null }>(
+    "select id, name, email, password_hash from trainer_accounts where scope = $1 and lower(email) = $2",
+    [identity.scope, OWNER_ADMIN_EMAIL],
+  );
+  const available = Boolean(identity.isOwner && amy && !amy.password_hash && !adminReady);
+  return {
+    owner: Boolean(identity.isOwner),
+    available,
+    name: amy?.name ?? "Amy Brantner",
+    email: OWNER_ADMIN_EMAIL,
+    role: "Admin",
+  };
+}
+
+async function handleSetupToken(method: string, request: Request, scope: string) {
+  const url = new URL(request.url);
+  const body = method === "GET" ? {} : await readJson(request);
+  const token = str(body.token) || url.searchParams.get("token") || "";
+  if (!token) return badRequest("Setup link is missing");
+  const row = await sqlOne<{
+    id: string;
+    account_type: "trainer" | "client";
+    account_id: string;
+    used_at: string | null;
+    expires_at: string;
+  }>(
+    `select id, account_type, account_id, used_at, expires_at
+     from password_setup_tokens
+     where token_hash = $1 and scope = $2`,
+    [hashToken(token), scope],
+  );
+  if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) {
+    return json({ error: "This setup link is invalid or has expired" }, 400);
+  }
+  const account =
+    row.account_type === "trainer"
+      ? await sqlOne<{ id: string; name: string; role: string }>(
+          "select id, name, role from trainer_accounts where id = $1 and scope = $2",
+          [row.account_id, scope],
+        )
+      : await sqlOne<{ id: string; name: string; role: string }>(
+          "select id, name, 'Client' as role from client_accounts where id = $1 and scope = $2",
+          [row.account_id, scope],
+        );
+  if (!account) return json({ error: "This setup link is invalid or has expired" }, 400);
+  if (method === "GET") {
+    return json({ name: account.name, role: account.role, account_type: row.account_type });
+  }
+  if (method !== "POST") return notFound();
+  const password = str(body.password);
+  if (password.length < 8) return badRequest("Use at least 8 characters");
+  const claimed = await sqlOne<{ id: string }>(
+    `update password_setup_tokens
+     set used_at = now()
+     where id = $1 and used_at is null and expires_at > now()
+     returning id`,
+    [row.id],
+  );
+  if (!claimed) return json({ error: "This setup link is invalid or has expired" }, 400);
+  if (row.account_type === "trainer") {
+    await sql("update trainer_accounts set password_hash = $1 where id = $2", [hashPassword(password), account.id]);
+    await sql("delete from trainer_sessions where trainer_id = $1", [account.id]);
+    const session = await createSession(account.id);
+    await deleteSession(request);
+    return authResponse({ ok: true, name: account.name, role: account.role }, [
+      sessionCookie(session, 60 * 60 * 24 * 14),
+      clearSessionCookie(CLIENT_COOKIE),
+    ]);
+  }
+  await sql("update client_accounts set password_hash = $1 where id = $2", [hashPassword(password), account.id]);
+  await sql("delete from client_sessions where client_account_id = $1", [account.id]);
+  const session = await createClientSession(account.id);
+  await deleteSession(request);
+  return authResponse({ ok: true, name: account.name, role: "Client" }, [
+    sessionCookie(session, 60 * 60 * 24 * 14, CLIENT_COOKIE),
+    clearSessionCookie(),
+  ]);
+}
+
+function requireAdmin(viewer: Viewer): Response | null {
+  if (viewer.kind === "trainer" && viewer.role === "Admin") return null;
+  return json({ error: "Admin access required" }, 403);
+}
+
+async function listAccess(viewer: Viewer) {
+  const denied = requireAdmin(viewer);
+  if (denied) return denied;
+  const trainers = await sql<{ id: string; name: string; email: string; role: string; password_set: boolean }>(
+    `select id, name, email, role, (password_hash is not null) as password_set
+     from trainer_accounts where scope = $1 order by name`,
+    [viewer.scope],
+  );
+  const clients = await sql<{ id: string; name: string; email: string; password_set: boolean }>(
+    `select id, name, coalesce(email, '') as email, (password_hash is not null) as password_set
+     from client_accounts where scope = $1 order by name`,
+    [viewer.scope],
+  );
+  return json({ trainers, clients });
+}
+
+async function createSetupLink(viewer: Viewer, body: Record<string, unknown>) {
+  const denied = requireAdmin(viewer);
+  if (denied) return denied;
+  const accountType = str(body.account_type) === "client" ? "client" : "trainer";
+  const accountId = str(body.account_id);
+  const account =
+    accountType === "trainer"
+      ? await sqlOne<{ id: string; name: string }>(
+          "select id, name from trainer_accounts where id = $1 and scope = $2",
+          [accountId, viewer.scope],
+        )
+      : await sqlOne<{ id: string; name: string }>(
+          "select id, name from client_accounts where id = $1 and scope = $2",
+          [accountId, viewer.scope],
+        );
+  if (!account) return notFound("Account not found");
+  await sql(
+    `update password_setup_tokens set used_at = now()
+     where scope = $1 and account_type = $2 and account_id = $3 and used_at is null`,
+    [viewer.scope, accountType, account.id],
+  );
+  const token = randomBytes(32).toString("hex");
+  await sql(
+    `insert into password_setup_tokens (id, token_hash, account_type, account_id, scope, expires_at)
+     values ($1,$2,$3,$4,$5, now() + interval '7 days')`,
+    [randomUUID(), hashToken(token), accountType, account.id, viewer.scope],
+  );
+  return json({ path: `/setup?token=${token}`, name: account.name, expires_in_days: 7 });
+}
+
+async function setAccountPassword(viewer: Viewer, body: Record<string, unknown>) {
+  const denied = requireAdmin(viewer);
+  if (denied) return denied;
+  const accountType = str(body.account_type) === "client" ? "client" : "trainer";
+  const accountId = str(body.account_id);
+  const password = str(body.password);
+  if (password.length < 8) return badRequest("Use at least 8 characters");
+  if (accountType === "trainer") {
+    const account = await sqlOne<{ id: string }>(
+      "select id from trainer_accounts where id = $1 and scope = $2",
+      [accountId, viewer.scope],
+    );
+    if (!account) return notFound("Account not found");
+    await sql("update trainer_accounts set password_hash = $1 where id = $2", [hashPassword(password), account.id]);
+    await sql("delete from trainer_sessions where trainer_id = $1", [account.id]);
+  } else {
+    const account = await sqlOne<{ id: string }>(
+      "select id from client_accounts where id = $1 and scope = $2",
+      [accountId, viewer.scope],
+    );
+    if (!account) return notFound("Account not found");
+    await sql("update client_accounts set password_hash = $1 where id = $2", [hashPassword(password), account.id]);
+    await sql("delete from client_sessions where client_account_id = $1", [account.id]);
+  }
+  return json({ ok: true });
 }
 
 function clientAllowed(method: string, path: string[]): boolean {
@@ -208,6 +386,9 @@ async function route(
   }
 
   if (a === "me" && method === "GET") return getMe(viewer);
+  if (a === "access" && !b && method === "GET") return listAccess(viewer);
+  if (a === "access" && b === "setup-link" && method === "POST") return createSetupLink(viewer, body);
+  if (a === "access" && b === "password" && method === "POST") return setAccountPassword(viewer, body);
   if (a === "prefs" && method === "POST") return savePrefs(viewer, body);
   if (a === "dashboard" && method === "GET") return getDashboard(viewer);
   if (a === "coaches" && method === "GET") {

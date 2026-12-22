@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { AuthFrame } from "@/components/auth-frame";
 
 type Role = "trainer" | "client";
 
@@ -9,10 +10,24 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [needsSetup, setNeedsSetup] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [bootstrap, setBootstrap] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/auth/bootstrap")
+      .then((response) => response.json())
+      .then((data: { available?: boolean; email?: string }) => {
+        if (data.available) {
+          setBootstrap(true);
+          setRole("trainer");
+          setEmail(data.email || "fitbodybyamy@gmail.com");
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   function resetStep() {
     setChecked(false);
@@ -34,6 +49,9 @@ export default function LoginPage() {
       });
       const data = (await response.json()) as { error?: string; needs_setup?: boolean };
       if (!response.ok) throw new Error(data.error || "Could not check that email");
+      if (data.needs_setup && !(bootstrap && role === "trainer" && email.trim().toLowerCase() === "fitbodybyamy@gmail.com")) {
+        throw new Error("This account needs a one-time setup link from Amy.");
+      }
       setNeedsSetup(Boolean(data.needs_setup));
       setChecked(true);
     } catch (err) {
@@ -48,8 +66,9 @@ export default function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      if (needsSetup && password !== confirm) throw new Error("Passwords do not match");
-      const response = await fetch(needsSetup ? "/api/auth/setup" : "/api/auth/login", {
+      if ((needsSetup || bootstrap) && password !== confirm) throw new Error("Passwords do not match");
+      const setup = needsSetup || (bootstrap && role === "trainer");
+      const response = await fetch(setup ? "/api/auth/setup" : "/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password, role }),
@@ -64,52 +83,67 @@ export default function LoginPage() {
     }
   }
 
+  const creating = bootstrap && role === "trainer" && email.trim().toLowerCase() === "fitbodybyamy@gmail.com";
+
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">APF Wellness</p>
-      <h1 className="display mt-2 text-4xl">Sign in</h1>
-      <div className="mt-4 flex rounded-full bg-white p-1">
-        {(["trainer", "client"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`tap flex-1 rounded-full px-3 py-2 text-sm font-bold ${role === item ? "bg-charcoal text-white" : "text-muted"}`}
-            onClick={() => {
-              setRole(item);
-              resetStep();
-            }}
-          >
-            {item === "trainer" ? "Trainer" : "Client"}
-          </button>
-        ))}
-      </div>
-      <p className="mt-3 text-sm text-muted">
-        {role === "trainer"
-          ? "Amy, Katie, LaShara, and Leah can set a trainer password the first time, then sign in with email and password."
-          : "Clients can set a password the first time, then sign in to their own Today, workouts, nutrition, progress, and messages."}
+    <AuthFrame>
+      <h1
+        className="text-center text-4xl font-semibold tracking-[0.04em] text-[#f8f1ea] sm:text-5xl"
+        style={{ fontFamily: "var(--font-cormorant), 'Cormorant Garamond', serif" }}
+      >
+        {creating ? "Open the studio" : "Welcome back"}
+      </h1>
+      <p className="mt-2 text-center text-sm text-[#d8c7bc]">
+        {creating
+          ? "Set the Admin password for Amy Brantner to begin."
+          : "Sign in with the email and password for your studio account."}
       </p>
-      <form className="card mt-6 grid gap-3 p-5" onSubmit={(event) => void (checked ? submit(event) : lookup(event))}>
-        <label className="grid gap-1 text-sm font-bold">
-          Email
-          <input
-            className="field"
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              resetStep();
-            }}
-            required
-          />
-        </label>
-        {checked && (
-          <label className="grid gap-1 text-sm font-bold">
-            {needsSetup ? "Create your password" : "Password"}
+      {!creating && (
+        <div className="mt-6 flex rounded-full bg-white/8 p-1 ring-1 ring-[rgba(232,166,166,0.2)]">
+          {(["trainer", "client"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`tap flex-1 rounded-full px-3 py-2 text-sm font-semibold tracking-[0.08em] ${
+                role === item ? "bg-[#e8a6a6] text-[#1a1210]" : "text-[#d8c7bc]"
+              }`}
+              onClick={() => {
+                setRole(item);
+                resetStep();
+              }}
+            >
+              {item === "trainer" ? "Trainer" : "Client"}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className="mt-6 grid gap-4"
+        onSubmit={(event) => void (creating || checked ? submit(event) : lookup(event))}
+      >
+        {!creating && (
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#e8cfc4]">
+            Email
             <input
-              className="field"
+              className="min-h-12 rounded-2xl border border-[rgba(232,166,166,0.22)] bg-white/6 px-4 text-base text-[#f8f1ea] outline-none ring-0 placeholder:text-white/30 focus:border-[#e8a6a6] focus:shadow-[0_0_0_3px_rgba(232,166,166,0.22)]"
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                resetStep();
+              }}
+              required
+            />
+          </label>
+        )}
+        {(creating || checked) && (
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#e8cfc4]">
+            {creating || needsSetup ? "Create password" : "Password"}
+            <input
+              className="min-h-12 rounded-2xl border border-[rgba(232,166,166,0.22)] bg-white/6 px-4 text-base text-[#f8f1ea] outline-none focus:border-[#e8a6a6] focus:shadow-[0_0_0_3px_rgba(232,166,166,0.22)]"
               type="password"
-              autoComplete={needsSetup ? "new-password" : "current-password"}
+              autoComplete={creating || needsSetup ? "new-password" : "current-password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               minLength={8}
@@ -117,11 +151,11 @@ export default function LoginPage() {
             />
           </label>
         )}
-        {checked && needsSetup && (
-          <label className="grid gap-1 text-sm font-bold">
+        {(creating || (checked && needsSetup)) && (
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#e8cfc4]">
             Confirm password
             <input
-              className="field"
+              className="min-h-12 rounded-2xl border border-[rgba(232,166,166,0.22)] bg-white/6 px-4 text-base text-[#f8f1ea] outline-none focus:border-[#e8a6a6] focus:shadow-[0_0_0_3px_rgba(232,166,166,0.22)]"
               type="password"
               autoComplete="new-password"
               value={confirm}
@@ -131,11 +165,15 @@ export default function LoginPage() {
             />
           </label>
         )}
-        {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
-        <button className="btn btn-primary" type="submit" disabled={busy}>
-          {checked ? (needsSetup ? "Save password and sign in" : "Sign in") : "Continue"}
+        {error && <p className="text-sm text-[#f0b4b4]">{error}</p>}
+        <button
+          className="mt-1 inline-flex min-h-12 items-center justify-center rounded-full bg-[#e8a6a6] px-5 text-sm font-semibold tracking-[0.14em] text-[#1a1210] uppercase shadow-[0_10px_30px_rgba(232,166,166,0.28)]"
+          type="submit"
+          disabled={busy}
+        >
+          {creating || checked ? (creating || needsSetup ? "Save and enter" : "Sign in") : "Continue"}
         </button>
       </form>
-    </div>
+    </AuthFrame>
   );
 }

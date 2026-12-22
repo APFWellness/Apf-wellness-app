@@ -21,6 +21,7 @@
   --color-ink: var(--ink);
   --font-sans: var(--font-nunito);
   --font-display: var(--font-fraunces);
+  --font-editorial: var(--font-cormorant);
 }
 
 * { box-sizing: border-box; }
