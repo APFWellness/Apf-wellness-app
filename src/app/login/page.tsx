@@ -85,8 +85,8 @@ export default function LoginPage() {
       </div>
       <p className="mt-3 text-sm text-muted">
         {role === "trainer"
-          ? "Amy, Katie, LaShara, and Leah can set a trainer password the first time, using the same email they signed in with, then sign in with email and password."
-          : "Clients can set a password the first time, using the same email they signed in with, then sign in to their own Today, workouts, nutrition, progress, and messages."}
+          ? "Amy, Katie, LaShara, and Leah can set a trainer password the first time, then sign in with email and password."
+          : "Clients can set a password the first time, then sign in to their own Today, workouts, nutrition, progress, and messages."}
       </p>
       <form className="card mt-6 grid gap-3 p-5" onSubmit={(event) => void (checked ? submit(event) : lookup(event))}>
         <label className="grid gap-1 text-sm font-bold">
