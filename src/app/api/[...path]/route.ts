@@ -101,6 +101,9 @@ async function handleAuth(method: string, path: string[], request: Request, iden
   if (action === "setup-token") {
     return handleSetupToken(method, request, scope);
   }
+  if (action === "change-password" && method === "POST") {
+    return changeOwnPassword(request, scope);
+  }
   const body = await readJson(request);
   const email = str(body.email).trim().toLowerCase();
   const role = str(body.role, "trainer") === "client" ? "client" : "trainer";
@@ -185,6 +188,36 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     sessionCookie(token, 60 * 60 * 24 * 14),
     clearSessionCookie(CLIENT_COOKIE),
   ]);
+}
+
+async function changeOwnPassword(request: Request, scope: string) {
+  const trainer = await trainerFromRequest(request, scope);
+  const client = trainer ? null : await clientFromRequest(request, scope);
+  if (!trainer && !client) return json({ error: "Sign in required" }, 401);
+  const body = await readJson(request);
+  const currentPassword = str(body.current_password);
+  const nextPassword = str(body.new_password);
+  if (nextPassword.length < 8) return badRequest("Use at least 8 characters");
+  if (trainer) {
+    const row = await sqlOne<{ password_hash: string | null }>(
+      "select password_hash from trainer_accounts where id = $1 and scope = $2",
+      [trainer.id, scope],
+    );
+    if (!row?.password_hash || !verifyPassword(currentPassword, row.password_hash)) {
+      return json({ error: "Current password is incorrect" }, 401);
+    }
+    await sql("update trainer_accounts set password_hash = $1 where id = $2", [hashPassword(nextPassword), trainer.id]);
+    return json({ ok: true });
+  }
+  const row = await sqlOne<{ password_hash: string | null }>(
+    "select password_hash from client_accounts where id = $1 and scope = $2",
+    [client!.id, scope],
+  );
+  if (!row?.password_hash || !verifyPassword(currentPassword, row.password_hash)) {
+    return json({ error: "Current password is incorrect" }, 401);
+  }
+  await sql("update client_accounts set password_hash = $1 where id = $2", [hashPassword(nextPassword), client!.id]);
+  return json({ ok: true });
 }
 
 async function ownerBootstrapStatus(identity: Viewer) {

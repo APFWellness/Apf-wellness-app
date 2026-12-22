@@ -13,7 +13,7 @@ The app uses Postgres when `DATABASE_URL` is set. Locally it stores data in `.pg
 
 Sign in at `/login`. Trainer and client accounts start with no password.
 
-Admin bootstrap requires the `OWNER_EMAIL` app secret to match the verified signed-in Grok Bot email. If `OWNER_EMAIL` is unset or empty, bootstrap fails closed and no one can claim the Admin account that way. When it matches, that owner opens `/login` and sets the Admin password for Amy Brantner (`fitbodybyamy@gmail.com`). After that, an Admin trainer uses **Team & Client Access** to create a one-time setup link or set a password for each trainer and client. Setup links open `/setup?token=...`, expire after 7 days, and work once.
+Admin bootstrap accepts `OWNER_EMAIL` as a comma-separated list of verified Grok Bot emails, and also accepts `apfwellnesscenter@gmail.com`. Any other signed-in email is refused. When the signed-in email matches, that owner opens `/login` and sets the Admin password for Amy Brantner (`fitbodybyamy@gmail.com`). After that, an Admin trainer uses **Team & Client Access** to create a one-time setup link or set a password for each trainer and client. Setup links open `/setup?token=...`, expire after 7 days, and work once. Trainers and clients can change their own password from Account after they sign in.
 
 Nutrition diaries use each client's Monday–Sunday calorie and macro targets. Food search reads the seeded studio library first, then Open Food Facts with no API key, and keeps the local results if that lookup is slow or offline.
 

@@ -36,12 +36,20 @@ export async function requireViewer(request: Request): Promise<Viewer | Response
   };
 }
 
-/** Fail closed unless OWNER_EMAIL is set and matches the verified signed-in email. */
+const BUILTIN_OWNER_EMAILS = ["apfwellnesscenter@gmail.com"];
+
+/** Fail closed unless the verified signed-in email is OWNER_EMAIL or the studio owner address. */
 export function isVerifiedOwner(identity: { email?: string }): boolean {
-  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() ?? "";
   const signedIn = identity.email?.trim().toLowerCase() ?? "";
-  if (!ownerEmail || !signedIn) return false;
-  return signedIn === ownerEmail;
+  if (!signedIn) return false;
+  const allowed = new Set([
+    ...BUILTIN_OWNER_EMAILS,
+    ...(process.env.OWNER_EMAIL ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  ]);
+  return allowed.has(signedIn);
 }
 
 export function json(data: unknown, status = 200): Response {

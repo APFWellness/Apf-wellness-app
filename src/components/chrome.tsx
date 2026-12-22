@@ -85,9 +85,17 @@ export function Chrome({ children }: { children: React.ReactNode }) {
             <p>
               {me.viewer.name} · {me.viewer.role ?? "Trainer"}
             </p>
-            <button className="tap font-bold text-blush" onClick={() => void signOut().then(() => router.replace("/login"))}>
-              Sign out
-            </button>
+            <div className="flex items-center gap-3">
+              <Link
+                href={standaloneClient || me.viewer.kind === "client" ? "/client/account" : "/coach/account"}
+                className="tap font-bold text-blush"
+              >
+                Account
+              </Link>
+              <button className="tap font-bold text-blush" onClick={() => void signOut().then(() => router.replace("/login"))}>
+                Sign out
+              </button>
+            </div>
           </div>
         )}
         {clientMode && me && !standaloneClient && (
