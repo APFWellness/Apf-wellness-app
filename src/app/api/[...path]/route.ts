@@ -3,8 +3,10 @@ import { badRequest, json, notFound, requireViewer, type Viewer } from "@/lib/au
 import { sql, sqlOne } from "@/lib/db";
 import { addDays, dateOnly, startOfWeek, studioToday, studioWeekday } from "@/lib/dates";
 import { searchOpenFoodFacts } from "@/lib/food-search";
+import { importFoodFromUrl } from "@/lib/food-import";
+import { UnsafeUrlError } from "@/lib/ssrf";
 import { CARDIO_ACTIVITIES } from "@/lib/cardio";
-import { ClientAccessDenied, isManagerRole, trainerCanSeeClient } from "@/lib/client-access";
+import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSeeClient } from "@/lib/client-access";
 import { habitOccursOn } from "@/lib/habits";
 import { normalizeMeal } from "@/lib/meals";
 import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
@@ -478,6 +480,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "sessions") return true;
   if (a === "nutrition") return true;
   if (a === "foods") return true;
+  if (a === "profile" && (method === "GET" || method === "PATCH")) return true;
   if (a === "food-library" && method === "GET") return true;
   if (a === "food-search" && method === "GET") return true;
   if (a === "day-targets" && !b && (method === "GET" || method === "POST")) return true;
@@ -571,6 +574,9 @@ async function route(
   if (a === "sessions" && b && c === "sets" && method === "POST") return logSet(viewer, b, body);
   if (a === "sessions" && b && c === "complete" && method === "POST") return completeSession(viewer, b);
 
+  if (a === "nutrition" && b === "foods" && c === "import-url" && method === "POST") return importNutritionFoodUrl(viewer, body);
+  if (a === "profile" && !b && method === "GET") return getProfile(viewer, url);
+  if (a === "profile" && !b && method === "PATCH") return updateProfile(viewer, body);
   if (a === "nutrition" && !b && method === "GET") return getNutrition(viewer, url);
   if (a === "nutrition" && b === "trends" && method === "GET") return getNutritionTrends(viewer, url);
   if (a === "nutrition" && !b && method === "POST") return addNutrition(viewer, body);
@@ -3026,11 +3032,11 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
   const client = await clientInScope(viewer, clientId);
   if (!client) return notFound("Client not found");
   if (viewer.kind === "client") {
-    const allowed = await sqlOne<{ can_edit_own_macros: boolean }>(
-      "select can_edit_own_macros from clients where id = $1",
+    const allowed = await sqlOne<{ can_edit_own_macros: boolean; assigned_trainer_id: string | null }>(
+      "select can_edit_own_macros, assigned_trainer_id from clients where id = $1",
       [clientId],
     );
-    if (!allowed?.can_edit_own_macros) {
+    if (!allowed || !clientCanEditOwnMacros(allowed)) {
       return json({ error: "Your trainer needs to approve macro edits first" }, 403);
     }
   }
@@ -3108,7 +3114,7 @@ async function createMacroRequest(viewer: Viewer, body: Record<string, unknown>)
   const requestType = str(body.request_type) === "targets" ? "targets" : "permission";
   const note = str(body.requested_note);
   const targets = body.requested_targets_json ?? body.targets ?? null;
-  if (requestType === "permission" && !note) return badRequest("Add a note for your trainer");
+  if (requestType === "permission" && note.length > 500) return badRequest("Keep the note under 500 characters");
   if (requestType === "targets" && (!targets || typeof targets !== "object")) {
     return badRequest("Add the macros you want to use");
   }
@@ -3338,11 +3344,7 @@ async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
     ],
   );
   if (bool(body.save_food)) {
-    await sql(
-      `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-      [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats), ...microParams(body)],
-    );
+    await upsertStudioFood(viewer, { ...body, food_name: food });
   }
   return json({ ok: true });
 }
@@ -3547,17 +3549,240 @@ async function listFoods(viewer: Viewer, url: URL) {
 }
 
 async function saveFood(viewer: Viewer, body: Record<string, unknown>) {
-  const clientId = str(body.client_id);
-  const client = await clientInScope(viewer, clientId);
-  if (!client) return notFound("Client not found");
-  const food = str(body.food_name);
+  const clientId = str(body.client_id) || (viewer.kind === "client" ? viewer.clientId ?? "" : "");
+  if (clientId) {
+    const client = await clientInScope(viewer, clientId);
+    if (!client) return notFound("Client not found");
+  } else if (viewer.kind === "client") {
+    return badRequest("Choose a client");
+  }
+  const saved = await upsertStudioFood(viewer, body);
+  if (saved instanceof Response) return saved;
+  return json(saved, 201);
+}
+
+async function upsertStudioFood(viewer: Viewer, body: Record<string, unknown>) {
+  const food = str(body.food_name).slice(0, 120);
   if (!food) return badRequest("Food name is required");
-  await sql(
-    `insert into saved_foods (id, client_id, food_name, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-    [randomUUID(), clientId, food, num(body.calories), num(body.protein), num(body.carbs), num(body.fats), ...microParams(body)],
+  const sourceUrl = str(body.source_url).slice(0, 2000);
+  if (sourceUrl) {
+    try {
+      const parsed = new URL(sourceUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return badRequest("Source link must be http or https");
+      }
+    } catch {
+      return badRequest("Source link must be a valid URL");
+    }
+  }
+  const existing = await sqlOne<{ id: string }>(
+    "select id from food_library where scope = $1 and lower(name) = lower($2) limit 1",
+    [viewer.scope, food],
   );
-  return json({ ok: true });
+  const values = [
+    food,
+    str(body.category, "Custom") || "Custom",
+    Math.max(0.01, num(body.serving_qty, 1)),
+    str(body.serving_unit, "serving").slice(0, 40) || "serving",
+    Math.max(0, num(body.calories)),
+    Math.max(0, num(body.protein)),
+    Math.max(0, num(body.carbs)),
+    Math.max(0, num(body.fats)),
+    ...microParams(body),
+    sourceUrl || null,
+    viewer.kind,
+    viewer.sub,
+  ];
+  if (existing) {
+    await sql(
+      `update food_library set
+         name = $2, category = $3, serving_qty = $4, serving_unit = $5, calories = $6, protein = $7, carbs = $8, fats = $9,
+         fiber = $10, sodium_mg = $11, sugar = $12, saturated_fat = $13, cholesterol_mg = $14, potassium_mg = $15,
+         calcium_mg = $16, iron_mg = $17, vitamin_d_mcg = $18, source_url = coalesce($19, source_url),
+         created_by_kind = $20, created_by_id = $21
+       where id = $1`,
+      [existing.id, ...values],
+    );
+    return { id: existing.id, name: food };
+  }
+  const id = randomUUID();
+  await sql(
+    `insert into food_library (
+       id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats,
+       fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg,
+       source_url, created_by_kind, created_by_id
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+    [id, viewer.scope, ...values],
+  );
+  return { id, name: food };
+}
+
+async function importNutritionFoodUrl(viewer: Viewer, body: Record<string, unknown>) {
+  if (viewer.kind !== "client" && viewer.kind !== "trainer") {
+    return json({ error: "Sign in required" }, 401);
+  }
+  const url = str(body.url);
+  if (!url) return badRequest("Paste a public food link");
+  try {
+    return json(await importFoodFromUrl(url));
+  } catch (error) {
+    if (error instanceof UnsafeUrlError) return badRequest(error.message);
+    return json({
+      ok: false,
+      message: "That site blocked automated fetching or did not return nutrition facts. Enter the food yourself.",
+      food: {
+        name: "",
+        serving_qty: 1,
+        serving_unit: "serving",
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fats: 0,
+        fiber: 0,
+        sodium_mg: 0,
+        sugar: 0,
+        saturated_fat: 0,
+        source_url: url,
+      },
+    });
+  }
+}
+
+function profilePayload(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email ?? "",
+    phone: row.phone ?? "",
+    date_of_birth: row.date_of_birth ? dateOnly(row.date_of_birth) : null,
+    gender: row.gender ?? "",
+    height_cm: row.height_cm === null || row.height_cm === undefined ? null : Number(row.height_cm),
+    preferred_units: row.preferred_units === "metric" ? "metric" : "imperial",
+    emergency_contact_name: row.emergency_contact_name ?? "",
+    emergency_contact_phone: row.emergency_contact_phone ?? "",
+    fitness_goals: row.fitness_goals ?? "",
+    health_notes: row.health_notes ?? "",
+    avatar_media_id: row.avatar_media_id ?? null,
+    assigned_trainer_id: row.assigned_trainer_id ?? null,
+    assigned_trainer_name: row.assigned_trainer_name ?? null,
+  };
+}
+
+async function loadProfile(viewer: Viewer, clientId: string) {
+  const visible = await clientInScope(viewer, clientId);
+  if (!visible) return null;
+  return sqlOne<Record<string, unknown>>(
+    `select c.*, t.name as assigned_trainer_name
+     from clients c
+     left join trainer_accounts t on t.id = c.assigned_trainer_id
+     where c.id = $1 and c.scope = $2`,
+    [clientId, viewer.scope],
+  );
+}
+
+async function getProfile(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const row = await loadProfile(viewer, clientId);
+  if (!row) return notFound("Client not found");
+  return json(profilePayload(row));
+}
+
+function cleanPhone(value: unknown) {
+  const phone = str(value).slice(0, 40);
+  if (phone && !/^[0-9+().\-\s]{7,40}$/.test(phone)) return null;
+  return phone;
+}
+
+async function updateProfile(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id) || (viewer.kind === "client" ? viewer.clientId ?? "" : "");
+  if (!clientId) return badRequest("Choose a client");
+  const current = await loadProfile(viewer, clientId);
+  if (!current) return notFound("Client not found");
+  if (viewer.kind === "client" && viewer.clientId !== clientId) {
+    return json({ error: "You can only edit your own profile" }, 403);
+  }
+  const name = str(body.name).slice(0, 120);
+  if (!name) return badRequest("Full name is required");
+  const email = str(body.email).toLowerCase().slice(0, 180);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return badRequest("Enter a valid email");
+  const phone = cleanPhone(body.phone);
+  const emergencyPhone = cleanPhone(body.emergency_contact_phone);
+  if (phone === null || emergencyPhone === null) return badRequest("Enter a valid phone number");
+  const dob = str(body.date_of_birth);
+  if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob > studioToday() || dob < "1900-01-01")) {
+    return badRequest("Enter a valid date of birth");
+  }
+  const gender = str(body.gender).slice(0, 40);
+  if (gender && !["Woman", "Man", "Non-binary", "Prefer not to say"].includes(gender)) {
+    return badRequest("Choose a gender option");
+  }
+  const units = str(body.preferred_units) === "metric" ? "metric" : "imperial";
+  const height = body.height_cm === null || body.height_cm === "" || body.height_cm === undefined ? null : num(body.height_cm);
+  if (height !== null && (height < 90 || height > 250)) return badRequest("Enter a height between 90 and 250 cm");
+  let avatarId: string | null = current.avatar_media_id ? String(current.avatar_media_id) : null;
+  if (body.avatar_media_id === null || body.avatar_media_id === "") avatarId = null;
+  else if (str(body.avatar_media_id)) {
+    const media = await sqlOne<{ mime: string }>(
+      "select mime from media where id = $1 and scope = $2",
+      [str(body.avatar_media_id), viewer.scope],
+    );
+    if (!media || !media.mime.startsWith("image/")) return badRequest("Choose a photo uploaded in this studio");
+    avatarId = str(body.avatar_media_id);
+  }
+  await sql(
+    `update clients set
+       name = $2,
+       email = case when $3 = '' then email else $3 end,
+       phone = $4,
+       date_of_birth = $5::date,
+       gender = $6,
+       height_cm = $7,
+       preferred_units = $8,
+       emergency_contact_name = $9,
+       emergency_contact_phone = $10,
+       fitness_goals = $11,
+       health_notes = $12,
+       avatar_media_id = $13
+     where id = $1 and scope = $14`,
+    [
+      clientId,
+      name,
+      email,
+      phone,
+      dob || null,
+      gender,
+      height,
+      units,
+      str(body.emergency_contact_name).slice(0, 120),
+      emergencyPhone,
+      str(body.fitness_goals).slice(0, 2000),
+      str(body.health_notes).slice(0, 2000),
+      avatarId,
+      viewer.scope,
+    ],
+  );
+  if (email) {
+    await sql(
+      `update client_accounts set email = $1, name = $2 where client_id = $3 and scope = $4`,
+      [email, name, clientId, viewer.scope],
+    );
+  } else {
+    await sql("update client_accounts set name = $1 where client_id = $2 and scope = $3", [name, clientId, viewer.scope]);
+  }
+  if (viewer.kind === "trainer" && body.assigned_trainer_id !== undefined) {
+    const assigned = await resolveAssignedTrainer(viewer, body.assigned_trainer_id);
+    if ("error" in assigned && assigned.error) return assigned.error;
+    const assignedId = "id" in assigned ? assigned.id : null;
+    const coachId = await coachIdForTrainer(viewer.scope, assignedId);
+    await sql(
+      "update clients set assigned_trainer_id = $1, coach_id = coalesce($2, coach_id) where id = $3 and scope = $4",
+      [assignedId, coachId, clientId, viewer.scope],
+    );
+  }
+  const saved = await loadProfile(viewer, clientId);
+  if (!saved) return notFound("Client not found");
+  return json(profilePayload(saved));
 }
 
 async function listCustomMeasurements(viewer: Viewer, url: URL) {

@@ -6,6 +6,13 @@ export function roleLabel(role: string | undefined) {
   return isManagerRole(role) ? "Manager" : "Trainer";
 }
 
+export function clientCanEditOwnMacros(client: {
+  assigned_trainer_id?: unknown;
+  can_edit_own_macros?: unknown;
+}) {
+  return !client.assigned_trainer_id || Boolean(client.can_edit_own_macros);
+}
+
 export function trainerCanSeeClient(
   viewer: { kind?: string; role?: string; sub: string },
   client: { assigned_trainer_id?: unknown },

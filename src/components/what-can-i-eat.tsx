@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { MEALS } from "@/lib/meals";
-import { SUGGEST_FOODS, scaleSuggestion, type SuggestMacro } from "@/lib/food-suggestions";
+import { SUGGEST_FOODS, scaleSuggestion, type SuggestMacro, type SuggestTier } from "@/lib/food-suggestions";
 import { studioToday } from "@/lib/dates";
 
 const MACROS: { key: SuggestMacro; label: string }[] = [
@@ -79,11 +79,12 @@ export function WhatCanIEatDialog({
   const defaultTarget = Math.max(0, Math.round(remaining[macro]));
   const [target, setTarget] = useState(String(defaultTarget || 10));
   const [meal, setMeal] = useState<(typeof MEALS)[number]>("Meal 1");
+  const [tier, setTier] = useState<SuggestTier>("best");
   const [message, setMessage] = useState("");
   const targetGrams = Number(target) || 0;
 
   const suggestions = useMemo(() => {
-    return SUGGEST_FOODS.filter((food) => food.macro === macro)
+    return SUGGEST_FOODS.filter((food) => food.macro === macro && food.tier === tier)
       .map((food) => {
         const scaled = scaleSuggestion(food, targetGrams);
         const fits =
@@ -95,7 +96,7 @@ export function WhatCanIEatDialog({
         return { food, scaled, fits };
       })
       .sort((a, b) => Number(b.fits) - Number(a.fits));
-  }, [macro, targetGrams, remaining]);
+  }, [macro, targetGrams, remaining, tier]);
 
   async function add(foodName: string, scaled: ReturnType<typeof scaleSuggestion>) {
     setMessage("");
@@ -131,6 +132,15 @@ export function WhatCanIEatDialog({
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
       <div className="card max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto p-4">
         <h2 className="display text-2xl">What can I eat?</h2>
+        <p className="text-sm text-muted">Suggestions start with APF Best foods. Switch to Good if you want those options too.</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`btn ${tier === "best" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTier("best")}>
+            APF Best
+          </button>
+          <button className={`btn ${tier === "good" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTier("good")}>
+            APF Good
+          </button>
+        </div>
         <div className="flex flex-wrap gap-2">
           {MACROS.map((item) => (
             <button

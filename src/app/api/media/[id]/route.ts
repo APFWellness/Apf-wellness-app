@@ -40,6 +40,10 @@ async function readMedia(request: Request, context: { params: Promise<{ id: stri
                select 1 from progress_photos p
                where p.media_id = m.id and p.client_id = $3
              )
+             or exists (
+               select 1 from clients c
+               where c.avatar_media_id = m.id and c.id = $3
+             )
            )`,
         [id, viewer.scope, client!.client_id],
       );

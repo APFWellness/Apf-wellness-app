@@ -89,14 +89,14 @@ export function ClientMacroPanel({
   return (
     <section className="card space-y-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="display text-2xl">{canEdit ? "Edit My Macros" : "Request Macro Adjustment"}</h2>
+        <h2 className="display text-2xl">{canEdit ? "Edit My Macros" : "Request to take control of my macros"}</h2>
         {pending && <span className="chip bg-[#f8ecd9] text-[#9a5b12]">Pending trainer approval</span>}
       </div>
       {!canEdit && !pending && (
-        <p className="text-sm text-muted">Your trainer sets these targets. You can ask to adjust them.</p>
+        <p className="text-sm text-muted">Your trainer sets these targets. You can request to take control of your macros.</p>
       )}
       <button className="btn btn-ghost w-full" type="button" onClick={() => setOpen((value) => !value)}>
-        {open ? "Hide macros" : canEdit ? "Edit My Macros" : "Request Macro Adjustment"}
+        {open ? "Hide macros" : canEdit ? "Edit My Macros" : "Request to take control of my macros"}
       </button>
       {open && (
         <div className="space-y-3">
@@ -116,7 +116,7 @@ export function ClientMacroPanel({
                 Send proposed macros
               </button>
               <button className="btn btn-ghost w-full" type="button" disabled={Boolean(pending)} onClick={() => void requestChange("permission")}>
-                Ask to edit my own macros
+                Request to take control of my macros
               </button>
             </>
           )}

@@ -19,6 +19,7 @@ const clientLinks = [
   { href: "/client/workout", label: "Workouts" },
   { href: "/client/nutrition", label: "Nutrition" },
   { href: "/client/progress", label: "Progress" },
+  { href: "/client/profile", label: "Profile" },
   { href: "/client/messages", label: "Chat" },
 ];
 

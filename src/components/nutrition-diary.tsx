@@ -6,6 +6,7 @@ import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-control
 import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
 import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
+import { ApfFoodListButton } from "@/components/apf-food-list";
 import type { SuggestMacro } from "@/lib/food-suggestions";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
@@ -81,6 +82,7 @@ type DiaryPayload = {
     water_target_oz: number;
     nutrition_notes: string;
     can_edit_own_macros?: boolean;
+    assigned_trainer_id?: string | null;
     sodium_limit_mg?: number;
     sugar_limit_g?: number | null;
     saturated_fat_limit_g?: number | null;
@@ -178,6 +180,7 @@ export function NutritionDiary({
       <button className="btn btn-ghost w-full" type="button" onClick={() => setCopy({ kind: "day" })}>
         Copy Day
       </button>
+      <ApfFoodListButton />
 
       <section className="card p-4">
         <p className="text-center text-xs font-bold uppercase tracking-[0.16em] text-muted">Calories remaining</p>
@@ -333,7 +336,7 @@ export function NutritionDiary({
       {mode === "client" && (
         <ClientMacroPanel
           clientId={clientId}
-          canEdit={Boolean(diary.client.can_edit_own_macros)}
+          canEdit={!diary.client.assigned_trainer_id || Boolean(diary.client.can_edit_own_macros)}
           pending={diary.pending_macro_request ?? null}
           onSaved={() => void load(diary.day)}
         />
@@ -749,7 +752,28 @@ function AddFoodModal({
   onClose: () => void;
   onAdded: () => void;
 }) {
-  const [tab, setTab] = useState<"search" | "recent" | "frequent" | "quick">("search");
+  const [tab, setTab] = useState<"search" | "recent" | "frequent" | "quick" | "custom" | "link">("search");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkMessage, setLinkMessage] = useState("");
+  const [custom, setCustom] = useState({
+    name: "",
+    serving_qty: "1",
+    serving_unit: "serving",
+    calories: "",
+    protein: "",
+    carbs: "",
+    fats: "",
+    fiber: "",
+    sodium_mg: "",
+    sugar: "",
+    saturated_fat: "",
+    cholesterol_mg: "",
+    potassium_mg: "",
+    calcium_mg: "",
+    iron_mg: "",
+    vitamin_d_mcg: "",
+    source_url: "",
+  });
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState<FoodHit[]>([]);
   const [external, setExternal] = useState<FoodHit[]>([]);
@@ -828,6 +852,91 @@ function AddFoodModal({
     onAdded();
   }
 
+  async function saveCustomFood() {
+    setLinkMessage("");
+    try {
+    const saved = await api<{ id: string; name: string }>("/api/foods", {
+      method: "POST",
+      body: JSON.stringify({
+        client_id: clientId,
+        food_name: custom.name,
+        serving_qty: custom.serving_qty,
+        serving_unit: custom.serving_unit,
+        calories: custom.calories,
+        protein: custom.protein,
+        carbs: custom.carbs,
+        fats: custom.fats,
+        fiber: custom.fiber,
+        sodium_mg: custom.sodium_mg,
+        sugar: custom.sugar,
+        saturated_fat: custom.saturated_fat,
+        cholesterol_mg: custom.cholesterol_mg,
+        potassium_mg: custom.potassium_mg,
+        calcium_mg: custom.calcium_mg,
+        iron_mg: custom.iron_mg,
+        vitamin_d_mcg: custom.vitamin_d_mcg,
+        source_url: custom.source_url,
+      }),
+    });
+    setQuery(saved.name);
+    setTab("search");
+    setLocal(await api<FoodHit[]>(`/api/food-library?q=${encodeURIComponent(saved.name)}`));
+    } catch (err) {
+      setLinkMessage(err instanceof Error ? err.message : "Could not save that food");
+    }
+  }
+
+  async function importFromLink() {
+    setLinkMessage("");
+    try {
+      const result = await api<{
+        ok: boolean;
+        message: string;
+        food: {
+          name: string;
+          serving_qty: number;
+          serving_unit: string;
+          calories: number;
+          protein: number;
+          carbs: number;
+          fats: number;
+          fiber: number;
+          sodium_mg: number;
+          sugar: number;
+          saturated_fat: number;
+          cholesterol_mg: number;
+          source_url: string;
+        };
+      }>("/api/nutrition/foods/import-url", {
+        method: "POST",
+        body: JSON.stringify({ url: linkUrl }),
+      });
+      setCustom({
+        name: result.food.name,
+        serving_qty: String(result.food.serving_qty || 1),
+        serving_unit: result.food.serving_unit || "serving",
+        calories: String(result.food.calories || ""),
+        protein: String(result.food.protein || ""),
+        carbs: String(result.food.carbs || ""),
+        fats: String(result.food.fats || ""),
+        fiber: String(result.food.fiber || ""),
+        sodium_mg: String(result.food.sodium_mg || ""),
+        sugar: String(result.food.sugar || ""),
+        saturated_fat: String(result.food.saturated_fat || ""),
+        cholesterol_mg: String(result.food.cholesterol_mg || ""),
+        potassium_mg: "",
+        calcium_mg: "",
+        iron_mg: "",
+        vitamin_d_mcg: "",
+        source_url: result.food.source_url || linkUrl,
+      });
+      setLinkMessage(result.message);
+      setTab("custom");
+    } catch (err) {
+      setLinkMessage(err instanceof Error ? err.message : "Could not import that link");
+    }
+  }
+
   async function addQuick() {
     await api("/api/nutrition", {
       method: "POST",
@@ -865,8 +974,38 @@ function AddFoodModal({
         <button className="btn btn-ghost mt-3 w-full" type="button">
           Barcode Scanner (Phase 2)
         </button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button className={`btn ${tab === "custom" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTab("custom")}>
+            Create Custom Food
+          </button>
+          <button className={`btn ${tab === "link" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTab("link")}>
+            Add Food from Link
+          </button>
+        </div>
 
-        {tab === "quick" ? (
+        {tab === "link" ? (
+          <div className="mt-3 grid gap-2">
+            <input className="field" placeholder="https://example.com/food" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
+            <button className="btn btn-primary" type="button" onClick={() => void importFromLink()}>Fetch nutrition facts</button>
+            {linkMessage && <p className="text-sm text-muted">{linkMessage}</p>}
+          </div>
+        ) : tab === "custom" ? (
+          <div className="mt-3 grid gap-2">
+            {linkMessage && <p className="text-sm text-muted">{linkMessage}</p>}
+            <input className="field" placeholder="Food name" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} />
+            <input className="field" placeholder="Serving qty" value={custom.serving_qty} onChange={(e) => setCustom({ ...custom, serving_qty: e.target.value })} />
+            <input className="field" placeholder="Serving unit" value={custom.serving_unit} onChange={(e) => setCustom({ ...custom, serving_unit: e.target.value })} />
+            <input className="field" placeholder="Calories" value={custom.calories} onChange={(e) => setCustom({ ...custom, calories: e.target.value })} />
+            <input className="field" placeholder="Protein" value={custom.protein} onChange={(e) => setCustom({ ...custom, protein: e.target.value })} />
+            <input className="field" placeholder="Carbs" value={custom.carbs} onChange={(e) => setCustom({ ...custom, carbs: e.target.value })} />
+            <input className="field" placeholder="Fat" value={custom.fats} onChange={(e) => setCustom({ ...custom, fats: e.target.value })} />
+            <input className="field" placeholder="Fiber g" value={custom.fiber} onChange={(e) => setCustom({ ...custom, fiber: e.target.value })} />
+            <input className="field" placeholder="Sodium mg" value={custom.sodium_mg} onChange={(e) => setCustom({ ...custom, sodium_mg: e.target.value })} />
+            <input className="field" placeholder="Sugar g" value={custom.sugar} onChange={(e) => setCustom({ ...custom, sugar: e.target.value })} />
+            <input className="field" placeholder="Saturated fat g" value={custom.saturated_fat} onChange={(e) => setCustom({ ...custom, saturated_fat: e.target.value })} />
+            <button className="btn btn-primary" type="button" onClick={() => void saveCustomFood()}>Save to studio food library</button>
+          </div>
+        ) : tab === "quick" ? (
           <div className="mt-3 grid gap-2">
             <input className="field" placeholder="Food name" value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} />
             <input className="field" placeholder="Calories" value={quick.calories} onChange={(e) => setQuick({ ...quick, calories: e.target.value })} />

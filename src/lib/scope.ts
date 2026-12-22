@@ -48,8 +48,8 @@ async function ensurePreviewFoodLibrary(): Promise<void> {
   for (const row of foods) {
     if (have.has(String(row.name))) continue;
     await sql(
-      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg, source_url)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [
         randomUUID(),
         "preview",
@@ -70,6 +70,7 @@ async function ensurePreviewFoodLibrary(): Promise<void> {
         row.calcium_mg ?? 0,
         row.iron_mg ?? 0,
         row.vitamin_d_mcg ?? 0,
+        row.source_url ?? null,
       ],
     );
   }
@@ -190,8 +191,8 @@ async function cloneProductionToPreview(): Promise<void> {
   }
   for (const row of foods) {
     await sql(
-      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg, source_url)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [
         randomUUID(),
         "preview",
@@ -212,6 +213,7 @@ async function cloneProductionToPreview(): Promise<void> {
         row.calcium_mg ?? 0,
         row.iron_mg ?? 0,
         row.vitamin_d_mcg ?? 0,
+        row.source_url ?? null,
       ],
     );
   }
@@ -265,6 +267,31 @@ async function cloneProductionToPreview(): Promise<void> {
         row.calcium_goal_mg ?? null,
         row.iron_goal_mg ?? null,
         row.vitamin_d_goal_mcg ?? null,
+      ],
+    );
+    await sql(
+      `update clients set
+         phone = $2,
+         date_of_birth = $3,
+         gender = $4,
+         height_cm = $5,
+         preferred_units = $6,
+         emergency_contact_name = $7,
+         emergency_contact_phone = $8,
+         fitness_goals = $9,
+         health_notes = $10
+       where id = $1`,
+      [
+        next,
+        row.phone ?? "",
+        row.date_of_birth ?? null,
+        row.gender ?? "",
+        row.height_cm ?? null,
+        row.preferred_units ?? "imperial",
+        row.emergency_contact_name ?? "",
+        row.emergency_contact_phone ?? "",
+        row.fitness_goals ?? "",
+        row.health_notes ?? "",
       ],
     );
   }
