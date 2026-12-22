@@ -5,8 +5,8 @@ import { useSession } from "@/components/session";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { CustomMeasurements } from "@/components/custom-measurements";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
+import { PhotoGallery } from "@/components/photo-gallery";
 import { api } from "@/lib/api";
-import { formatStudioDate } from "@/lib/dates";
 
 type Photo = ProgressPhoto;
 
@@ -66,14 +66,7 @@ export default function ProgressPage() {
         <input className="field" type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <button className="btn btn-blush" type="submit">Add photo entry</button>
       </form>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {photos.map((photo) => (
-          <figure key={photo.id} className="card overflow-hidden">
-            {photo.media_id && <img src={`/api/media/${photo.media_id}`} alt={photo.caption || "Progress photo"} className="h-48 w-full object-cover" />}
-            <figcaption className="p-3 text-sm">{formatStudioDate(photo.logged_on)} · {photo.caption || "Progress check-in"}</figcaption>
-          </figure>
-        ))}
-      </div>
+      <PhotoGallery photos={photos} />
     </div>
   );
 }

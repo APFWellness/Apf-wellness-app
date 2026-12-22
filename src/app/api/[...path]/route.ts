@@ -2596,7 +2596,7 @@ async function getPhotos(viewer: Viewer, url: URL) {
   const clientId = await resolveClientId(viewer, url);
   if (!clientId) return badRequest("Choose a client");
   const rows = await sql<Record<string, unknown>>(
-    "select id, client_id, logged_on, caption, media_id, angle from progress_photos where client_id = $1 order by logged_on desc",
+    "select id, client_id, logged_on, caption, media_id, angle, file_name from progress_photos where client_id = $1 order by logged_on desc, angle",
     [clientId],
   );
   return json(rows.map((row) => ({ ...row, logged_on: dateOnly(row.logged_on) })));
@@ -2777,7 +2777,7 @@ async function uploadMedia(request: Request, viewer: Viewer) {
     if (Number(usage?.recent ?? 0) >= 10) {
       return json({ error: "Upload limit reached. Try again in an hour." }, 429);
     }
-    if (Number(usage?.files ?? 0) >= 50 || Number(usage?.bytes ?? 0) + bytes.length > 50 * 1024 * 1024) {
+    if (Number(usage?.files ?? 0) >= 500 || Number(usage?.bytes ?? 0) + bytes.length > 250 * 1024 * 1024) {
       return json({ error: "This account has reached its photo storage limit." }, 413);
     }
   }

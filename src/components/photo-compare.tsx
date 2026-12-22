@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatStudioDate } from "@/lib/dates";
+import { progressPhotoSrc } from "@/lib/progress-photos";
 
 export type ProgressPhoto = {
   id: string;
@@ -9,6 +10,7 @@ export type ProgressPhoto = {
   caption: string;
   media_id: string | null;
   angle?: string | null;
+  file_name?: string | null;
 };
 
 const ANGLES = [
@@ -39,7 +41,7 @@ function angleLabel(photo: ProgressPhoto) {
 export function PhotoCompare({ photos }: { photos: ProgressPhoto[] }) {
   const [angle, setAngle] = useState<(typeof ANGLES)[number][0]>("all");
   const visible = useMemo(() => {
-    const rows = photos.filter((photo) => photo.media_id);
+    const rows = photos.filter((photo) => progressPhotoSrc(photo));
     const filtered = angle === "all" ? rows : rows.filter((photo) => photoAngle(photo) === angle);
     return [...filtered].sort((a, b) => a.logged_on.localeCompare(b.logged_on) || a.id.localeCompare(b.id));
   }, [photos, angle]);
@@ -47,8 +49,13 @@ export function PhotoCompare({ photos }: { photos: ProgressPhoto[] }) {
   const [rightId, setRightId] = useState("");
 
   useEffect(() => {
-    setLeftId(visible[0]?.id ?? "");
-    setRightId(visible.at(-1)?.id ?? "");
+    const latest = visible.at(-1);
+    const latestAngle = latest ? photoAngle(latest) : "";
+    const earliestMatch = latestAngle
+      ? visible.find((photo) => photoAngle(photo) === latestAngle)
+      : visible[0];
+    setLeftId(earliestMatch?.id ?? visible[0]?.id ?? "");
+    setRightId(latest?.id ?? "");
   }, [visible]);
 
   const left = visible.find((photo) => photo.id === leftId) ?? null;
@@ -108,12 +115,13 @@ export function PhotoCompare({ photos }: { photos: ProgressPhoto[] }) {
 }
 
 function CompareCard({ label, photo }: { label: string; photo: ProgressPhoto | null }) {
-  if (!photo?.media_id) {
+  const src = photo ? progressPhotoSrc(photo) : null;
+  if (!photo || !src) {
     return <div className="rounded-2xl bg-cream p-3 text-sm text-muted">{label}: choose a photo</div>;
   }
   return (
     <figure className="overflow-hidden rounded-2xl bg-cream">
-      <img src={`/api/media/${photo.media_id}`} alt={photo.caption || `${label} progress photo`} className="aspect-[3/4] w-full object-cover" />
+      <img src={src} alt={photo.caption || `${label} progress photo`} loading="lazy" className="aspect-[3/4] w-full object-cover" />
       <figcaption className="space-y-1 p-3 text-sm">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">{label}</p>
         <p className="font-bold">{formatStudioDate(photo.logged_on)}</p>

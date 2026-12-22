@@ -6,9 +6,9 @@ import { useEffect, useState } from "react";
 import { NutritionDiary } from "@/components/nutrition-diary";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
+import { PhotoGallery } from "@/components/photo-gallery";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { api } from "@/lib/api";
-import { formatStudioDate } from "@/lib/dates";
 
 type ClientDetail = {
   client: {
@@ -166,15 +166,7 @@ export default function CoachClientPage() {
       {tab === "progress" && (
         <div className="space-y-4">
           <PhotoCompare photos={photos} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {photos.map((photo) => (
-              <figure key={photo.id} className="card overflow-hidden">
-                {photo.media_id && <img src={`/api/media/${photo.media_id}`} alt={photo.caption || "Progress photo"} className="h-48 w-full object-cover" />}
-                <figcaption className="p-3 text-sm">{formatStudioDate(photo.logged_on)} · {photo.angle || "Angle not set"} · {photo.caption || "Progress check-in"}</figcaption>
-              </figure>
-            ))}
-            {photos.length === 0 && <p className="text-sm text-muted">No progress photos yet.</p>}
-          </div>
+          <PhotoGallery photos={photos} />
         </div>
       )}
     </div>
