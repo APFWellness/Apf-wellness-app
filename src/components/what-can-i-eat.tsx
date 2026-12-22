@@ -30,7 +30,7 @@ export function WhatCanIEatButton({
   clientId: string;
   remaining: RemainingMacros;
   initialMacro?: SuggestMacro;
-  onLogged?: () => void;
+  onLogged?: (meal: (typeof MEALS)[number]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [macro, setMacro] = useState<SuggestMacro>(initialMacro);
@@ -68,17 +68,19 @@ export function WhatCanIEatDialog({
   onMacro,
   onClose,
   onLogged,
+  initialMeal = "Meal 1",
 }: {
   clientId: string;
   remaining: RemainingMacros;
   macro: SuggestMacro;
   onMacro: (macro: SuggestMacro) => void;
   onClose: () => void;
-  onLogged?: () => void;
+  onLogged?: (meal: (typeof MEALS)[number]) => void;
+  initialMeal?: (typeof MEALS)[number];
 }) {
   const defaultTarget = Math.max(0, Math.round(remaining[macro]));
   const [target, setTarget] = useState(String(defaultTarget || 10));
-  const [meal, setMeal] = useState<(typeof MEALS)[number]>("Meal 1");
+  const [meal, setMeal] = useState<(typeof MEALS)[number]>(initialMeal);
   const [tier, setTier] = useState<SuggestTier>("best");
   const [message, setMessage] = useState("");
   const targetGrams = Number(target) || 0;
@@ -122,7 +124,7 @@ export function WhatCanIEatDialog({
         }),
       });
       setMessage(`${foodName} added to ${meal}.`);
-      onLogged?.();
+      onLogged?.(meal);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not add that food");
     }

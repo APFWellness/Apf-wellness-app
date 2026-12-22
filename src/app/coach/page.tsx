@@ -112,8 +112,17 @@ export default function CoachRosterPage() {
         {roster.map((client) => (
           <article key={client.id} className="card p-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="display text-2xl">{client.name}</h2>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="display text-2xl">{client.name}</h2>
+                  <Link
+                    className="btn btn-ghost min-h-11 px-3 text-sm"
+                    href={`/coach/clients/${client.id}?tab=profile`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Profile
+                  </Link>
+                </div>
                 <p className="text-sm text-muted">
                   {client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {client.membership === "premade" ? "Premade program" : "Coaching client"}
                 </p>

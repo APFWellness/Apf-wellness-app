@@ -7,6 +7,7 @@ import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/ma
 import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import { ApfFoodListButton } from "@/components/apf-food-list";
+import { mealBalanceKey, mealBalanceNotices } from "@/lib/meal-balance";
 import type { SuggestMacro } from "@/lib/food-suggestions";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
@@ -131,6 +132,9 @@ export function NutritionDiary({
   const [error, setError] = useState("");
   const [macroView, setMacroView] = useMacroView();
   const [suggestMacro, setSuggestMacro] = useState<SuggestMacro | null>(null);
+  const [suggestMeal, setSuggestMeal] = useState<(typeof MEALS)[number]>("Meal 1");
+  const [dismissedMeals, setDismissedMeals] = useState<Record<string, boolean>>({});
+  const [balanceBanner, setBalanceBanner] = useState<{ meal: (typeof MEALS)[number]; title: string; body: string; macro?: SuggestMacro } | null>(null);
 
   async function load(nextDay = day) {
     const query = new URLSearchParams({ clientId });
@@ -145,7 +149,42 @@ export function NutritionDiary({
     void load(initialDay || "").catch((err: Error) => setError(err.message));
   }, [clientId, initialDay]);
 
+  useEffect(() => {
+    if (!data) return;
+    const next: Record<string, boolean> = {};
+    for (const mealName of MEALS) {
+      next[mealName] = window.localStorage.getItem(mealBalanceKey(clientId, data.day, mealName)) === "1";
+    }
+    setDismissedMeals(next);
+  }, [clientId, data?.day]);
+
   const totals = useMemo(() => sumLogs(data?.logs ?? []), [data]);
+
+  function dismissMealNotice(mealName: string) {
+    if (!data) return;
+    window.localStorage.setItem(mealBalanceKey(clientId, data.day, mealName), "1");
+    setDismissedMeals((current) => ({ ...current, [mealName]: true }));
+    setBalanceBanner((current) => (current?.meal === mealName ? null : current));
+  }
+
+  function openBalance(mealName: (typeof MEALS)[number], macro: SuggestMacro = "protein") {
+    setSuggestMeal(mealName);
+    setSuggestMacro(macro);
+  }
+
+  async function refreshAfterLog(mealName?: (typeof MEALS)[number]) {
+    const query = new URLSearchParams({ clientId });
+    if (day) query.set("date", day);
+    const payload = await api<DiaryPayload>(`/api/nutrition?${query.toString()}`);
+    setData(payload);
+    setDay(payload.day);
+    onDayChange?.(payload.day);
+    if (mode !== "client" || !mealName) return;
+    const rows = payload.logs.filter((log) => normalizeMeal(log.meal_type) === mealName);
+    const notice = mealBalanceNotices(sumLogs(rows))[0];
+    const dismissed = window.localStorage.getItem(mealBalanceKey(clientId, payload.day, mealName)) === "1";
+    setBalanceBanner(notice && !dismissed ? { meal: mealName, title: notice.title, body: notice.body, macro: notice.macro } : null);
+  }
 
   if (!data) return <p>{error || "Loading diary…"}</p>;
 
@@ -224,7 +263,7 @@ export function NutritionDiary({
                 fats: target.fat_target - totals.fats,
                 fiber: (target.fiber_target ?? 25) - totals.fiber,
               }}
-              onLogged={() => void load(diary.day)}
+              onLogged={(loggedMeal) => void refreshAfterLog(loggedMeal)}
             />
           </div>
         )}
@@ -240,17 +279,36 @@ export function NutritionDiary({
             fiber: (target.fiber_target ?? 25) - totals.fiber,
           }}
           macro={suggestMacro}
+          initialMeal={suggestMeal}
           onMacro={setSuggestMacro}
           onClose={() => setSuggestMacro(null)}
-          onLogged={() => void load(diary.day)}
+          onLogged={(loggedMeal) => void refreshAfterLog(loggedMeal)}
         />
       )}
 
       <MicrosSection client={diary.client} totals={totals} mode={mode} clientId={clientId} onSaved={() => void load(diary.day)} />
 
+      {balanceBanner && mode === "client" && (
+        <section className="card space-y-2 border-[#e8d7b8] bg-[#fbf6ee] p-4">
+          <p className="font-bold">{balanceBanner.meal}: {balanceBanner.title}</p>
+          <p className="text-sm text-muted">{balanceBanner.body}</p>
+          <div className="flex flex-wrap gap-2">
+            {balanceBanner.macro && (
+              <button className="btn btn-blush" type="button" onClick={() => openBalance(balanceBanner.meal, balanceBanner.macro)}>
+                Balance this meal
+              </button>
+            )}
+            <button className="btn btn-ghost" type="button" onClick={() => setBalanceBanner(null)}>
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
+
       {MEALS.map((mealName) => {
         const rows = data.logs.filter((log) => normalizeMeal(log.meal_type) === mealName);
         const mealTotals = sumLogs(rows);
+        const notices = dismissedMeals[mealName] ? [] : mealBalanceNotices(mealTotals);
         return (
           <section key={mealName} className="card overflow-hidden">
             <div className="flex items-center justify-between bg-cream px-4 py-3">
@@ -260,6 +318,30 @@ export function NutritionDiary({
             <p className="px-4 pt-2 text-xs text-muted">
               {Math.round(mealTotals.protein)}p · {Math.round(mealTotals.carbs)}c · {Math.round(mealTotals.fats)}f
             </p>
+            {notices.length > 0 && (
+              <div className="mx-4 mt-3 space-y-2 rounded-2xl bg-[#fbf6ee] p-3">
+                {notices.map((notice) => (
+                  <div key={notice.id}>
+                    <p className="text-sm font-bold">{notice.title}</p>
+                    <p className="text-sm text-muted">{notice.body}</p>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {mode === "client" && notices.some((notice) => notice.macro) && (
+                    <button
+                      className="btn btn-blush"
+                      type="button"
+                      onClick={() => openBalance(mealName, notices.find((notice) => notice.macro)?.macro ?? "protein")}
+                    >
+                      {notices.find((notice) => notice.actionLabel)?.actionLabel ?? "Balance this meal"}
+                    </button>
+                  )}
+                  <button className="btn btn-ghost" type="button" onClick={() => dismissMealNotice(mealName)}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="divide-y divide-line">
               {rows.map((log) => (
                 <div key={log.id} className="flex items-start justify-between gap-3 px-4 py-3">
@@ -375,8 +457,9 @@ export function NutritionDiary({
           log={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
+            const mealName = normalizeMeal(editing.meal_type) ?? "Meal 1";
             setEditing(null);
-            void load(data.day);
+            void refreshAfterLog(mealName);
           }}
         />
       )}
@@ -390,8 +473,9 @@ export function NutritionDiary({
           frequent={data.frequent}
           onClose={() => setMeal(null)}
           onAdded={() => {
+            const loggedMeal = meal;
             setMeal(null);
-            void load(data.day);
+            void refreshAfterLog(loggedMeal);
           }}
         />
       )}

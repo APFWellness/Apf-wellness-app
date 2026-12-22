@@ -27,6 +27,15 @@ export function CustomMeasurements() {
     void load().catch((err: Error) => setError(err.message));
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
@@ -48,18 +57,31 @@ export function CustomMeasurements() {
     <section className="card space-y-3 p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="display text-2xl">My measurements</h2>
-        <button className="btn btn-ghost" type="button" onClick={() => setOpen((value) => !value)}>
-          {open ? "Close" : "+ Add Custom Measurement"}
+        <button className="btn btn-ghost" type="button" onClick={() => setOpen(true)}>
+          + Add Custom Measurement
         </button>
       </div>
       {open && (
-        <form className="grid gap-2" onSubmit={(event) => void save(event)}>
-          <input className="field" placeholder="Name, such as Bicep" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <input className="field" placeholder="Unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-          <input className="field" placeholder="Value" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required />
-          <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
-          <button className="btn btn-primary" type="submit">Save measurement</button>
-        </form>
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setOpen(false)}>
+          <form
+            className="card w-full max-w-lg space-y-3 p-4"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => void save(event)}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="display text-2xl">Add Custom Measurement</h2>
+              <button className="btn btn-ghost" type="button" onClick={() => setOpen(false)}>Close</button>
+            </div>
+            <input className="field" placeholder="Name, such as Bicep" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            <input className="field" placeholder="Unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+            <input className="field" placeholder="Value" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required />
+            <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
+            <div className="flex gap-2">
+              <button className="btn btn-primary flex-1" type="submit">Save</button>
+              <button className="btn btn-ghost flex-1" type="button" onClick={() => setOpen(false)}>Cancel</button>
+            </div>
+          </form>
+        </div>
       )}
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
       {saved && <p className="text-sm text-muted">{saved}</p>}

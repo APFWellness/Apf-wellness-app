@@ -65,7 +65,33 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
   const [active, setActive] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [extraValues, setExtraValues] = useState<Record<string, string>>({});
+  const [newExtra, setNewExtra] = useState({ name: "", unit: "in", value: "" });
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!adding) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") closeModal();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adding]);
+
+  function openModal() {
+    setError("");
+    setForm({ ...emptyForm, logged_on: studioToday() });
+    setExtraValues({});
+    setNewExtra({ name: "", unit: "in", value: "" });
+    setAdding(true);
+  }
+
+  function closeModal() {
+    setAdding(false);
+    setForm(emptyForm);
+    setExtraValues({});
+    setNewExtra({ name: "", unit: "in", value: "" });
+  }
 
   async function load() {
     setStats(await api<Stat[]>(`/api/stats?clientId=${clientId}`));
@@ -111,8 +137,30 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
     setError("");
     try {
       await api("/api/stats", { method: "POST", body: JSON.stringify({ client_id: clientId, ...form }) });
-      setForm(emptyForm);
-      setAdding(false);
+      if (clientView) {
+        const loggedOn = form.logged_on || studioToday();
+        for (const [name, value] of Object.entries(extraValues)) {
+          if (!value.trim()) continue;
+          const unit = extras.find((row) => row.name === name)?.unit || "in";
+          await api("/api/custom-measurements", {
+            method: "POST",
+            body: JSON.stringify({ name, unit, value, logged_on: loggedOn }),
+          });
+        }
+        if (newExtra.name.trim() && newExtra.value.trim()) {
+          await api("/api/custom-measurements", {
+            method: "POST",
+            body: JSON.stringify({
+              name: newExtra.name,
+              unit: newExtra.unit,
+              value: newExtra.value,
+              logged_on: loggedOn,
+            }),
+          });
+        }
+      }
+      closeModal();
+      setRangeReady(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save stats");
@@ -124,8 +172,8 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
       <section className="card space-y-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="display text-2xl">Measurements</h2>
-          <button className="btn btn-primary" type="button" onClick={() => setAdding((value) => !value)}>
-            {adding ? "Close" : "Add Measurement"}
+          <button className="btn btn-primary" type="button" onClick={openModal}>
+            Add Measurement
           </button>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -184,24 +232,56 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
       </section>
 
       {adding && (
-        <form className="card grid gap-2 p-4" onSubmit={(event) => void save(event)}>
-          <h2 className="display text-2xl">Log check-in</h2>
-          <p className="text-sm text-muted">Fill in any of the fields for this date.</p>
-          <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
-          <input className="field" placeholder="Body weight (lb)" value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
-          <input className="field" placeholder="Body fat %" value={form.body_fat_pct} onChange={(e) => setForm({ ...form, body_fat_pct: e.target.value })} />
-          {MEASURES.filter(([key]) => key !== "weight" && key !== "body_fat_pct").map(([key, label]) => (
-            <input
-              key={key}
-              className="field"
-              placeholder={`${label} (in)`}
-              value={form[key]}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-            />
-          ))}
-          {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
-          <button className="btn btn-primary" type="submit">Save check-in</button>
-        </form>
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={closeModal}>
+          <form
+            className="card max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto p-4"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => void save(event)}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="display text-2xl">Add Measurement</h2>
+              <button className="btn btn-ghost" type="button" onClick={closeModal}>Close</button>
+            </div>
+            <p className="text-sm text-muted">Fill in any of the fields for this date.</p>
+            <label className="grid gap-1 text-sm font-bold">
+              Date
+              <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
+            </label>
+            <input className="field" placeholder="Body weight (lb)" value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
+            <input className="field" placeholder="Body fat %" value={form.body_fat_pct} onChange={(e) => setForm({ ...form, body_fat_pct: e.target.value })} />
+            {MEASURES.filter(([key]) => key !== "weight" && key !== "body_fat_pct").map(([key, label]) => (
+              <input
+                key={key}
+                className="field"
+                placeholder={`${label} (in)`}
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+              />
+            ))}
+            {clientView && (
+              <div className="space-y-2 rounded-2xl bg-cream p-3">
+                <p className="text-sm font-bold">Extra measurements</p>
+                {[...new Set(extras.map((row) => row.name))].map((name) => (
+                  <input
+                    key={name}
+                    className="field"
+                    placeholder={`${name} (${extras.find((row) => row.name === name)?.unit || ""})`}
+                    value={extraValues[name] ?? ""}
+                    onChange={(e) => setExtraValues({ ...extraValues, [name]: e.target.value })}
+                  />
+                ))}
+                <input className="field" placeholder="New extra measurement name" value={newExtra.name} onChange={(e) => setNewExtra({ ...newExtra, name: e.target.value })} />
+                <input className="field" placeholder="Unit" value={newExtra.unit} onChange={(e) => setNewExtra({ ...newExtra, unit: e.target.value })} />
+                <input className="field" placeholder="Value" value={newExtra.value} onChange={(e) => setNewExtra({ ...newExtra, value: e.target.value })} />
+              </div>
+            )}
+            {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+            <div className="flex gap-2">
+              <button className="btn btn-primary flex-1" type="submit">Save</button>
+              <button className="btn btn-ghost flex-1" type="button" onClick={closeModal}>Cancel</button>
+            </div>
+          </form>
+        </div>
       )}
       {error && !adding && <p className="text-sm text-[#9b2c2c]">{error}</p>}
     </div>
