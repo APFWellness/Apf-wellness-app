@@ -8,6 +8,15 @@ export type ExternalFood = {
   protein: number;
   carbs: number;
   fats: number;
+  fiber: number;
+  sodium_mg: number;
+  sugar: number;
+  saturated_fat: number;
+  cholesterol_mg: number;
+  potassium_mg: number;
+  calcium_mg: number;
+  iron_mg: number;
+  vitamin_d_mcg: number;
   source: "open-food-facts";
 };
 
@@ -58,11 +67,32 @@ async function fetchOffProducts(url: URL, key: "hits" | "products"): Promise<Ext
     });
     if (!response.ok) return [];
     const data = (await response.json()) as Record<string, OffProduct[] | undefined>;
-    return (data[key] ?? [])
+    const products = await Promise.all((data[key] ?? []).map(withFullNutriments));
+    return products
       .map(toExternalFood)
       .filter((food): food is ExternalFood => food !== null);
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function withFullNutriments(product: OffProduct): Promise<OffProduct> {
+  const nutrients = product.nutriments ?? {};
+  if (!product.code || nutrients.potassium_100g != null || nutrients.calcium_100g != null) return product;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), OFF_TIMEOUT_MS);
+  try {
+    const response = await fetch(
+      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(product.code)}.json?fields=nutriments`,
+      { signal: controller.signal, headers: OFF_HEADERS, cache: "no-store" },
+    );
+    if (!response.ok) return product;
+    const data = (await response.json()) as { product?: OffProduct };
+    return { ...product, nutriments: { ...nutrients, ...(data.product?.nutriments ?? {}) } };
+  } catch {
+    return product;
   } finally {
     clearTimeout(timer);
   }
@@ -88,6 +118,15 @@ function toExternalFood(product: OffProduct): ExternalFood | null {
     protein,
     carbs,
     fats,
+    fiber: num(nutrients.fiber_100g ?? nutrients.fiber),
+    sodium_mg: milligrams(nutrients.sodium_100g ?? nutrients.sodium, nutrients.salt_100g ?? nutrients.salt),
+    sugar: num(nutrients.sugars_100g ?? nutrients.sugars),
+    saturated_fat: num(nutrients["saturated-fat_100g"] ?? nutrients["saturated-fat"]),
+    cholesterol_mg: milligrams(nutrients.cholesterol_100g ?? nutrients.cholesterol),
+    potassium_mg: milligrams(nutrients.potassium_100g ?? nutrients.potassium),
+    calcium_mg: milligrams(nutrients.calcium_100g ?? nutrients.calcium),
+    iron_mg: milligrams(nutrients.iron_100g ?? nutrients.iron),
+    vitamin_d_mcg: micrograms(nutrients["vitamin-d_100g"] ?? nutrients["vitamin-d"]),
     source: "open-food-facts",
   };
 }
@@ -101,4 +140,22 @@ function brandName(brands: string | string[] | undefined): string {
 function num(value: number | string | undefined): number {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? Math.round(n * 10) / 10 : 0;
+}
+
+function raw(value: number | string | undefined): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function milligrams(value: number | string | undefined, salt?: number | string | undefined): number {
+  const grams = raw(value);
+  if (grams > 0) return Math.round(grams * 1000 * 10) / 10;
+  const saltGrams = raw(salt);
+  return saltGrams > 0 ? Math.round(saltGrams * 400 * 10) / 10 : 0;
+}
+
+function micrograms(value: number | string | undefined): number {
+  const amount = raw(value);
+  if (amount <= 0) return 0;
+  return amount < 1 ? Math.round(amount * 1_000_000 * 10) / 10 : Math.round(amount * 10) / 10;
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { PasswordField } from "@/components/password-field";
 
 export function ChangePasswordForm() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -38,36 +39,30 @@ export function ChangePasswordForm() {
       <h2 className="display text-2xl">Change Password</h2>
       <label className="grid gap-1 text-sm font-bold">
         Current password
-        <input
-          className="field"
-          type="password"
+        <PasswordField
           autoComplete="current-password"
           value={currentPassword}
-          onChange={(event) => setCurrentPassword(event.target.value)}
+          onChange={setCurrentPassword}
           required
         />
       </label>
       <label className="grid gap-1 text-sm font-bold">
         New password
-        <input
-          className="field"
-          type="password"
+        <PasswordField
           autoComplete="new-password"
           minLength={8}
           value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
+          onChange={setNewPassword}
           required
         />
       </label>
       <label className="grid gap-1 text-sm font-bold">
         Confirm new password
-        <input
-          className="field"
-          type="password"
+        <PasswordField
           autoComplete="new-password"
           minLength={8}
           value={confirm}
-          onChange={(event) => setConfirm(event.target.value)}
+          onChange={setConfirm}
           required
         />
       </label>

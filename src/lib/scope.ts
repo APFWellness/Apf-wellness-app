@@ -27,11 +27,29 @@ async function ensurePreviewFoodLibrary(): Promise<void> {
     "preview",
   ]);
   const have = new Set(existing.map((row) => row.name));
+  await sql(
+    `update food_library preview
+     set fiber = production.fiber,
+         sodium_mg = production.sodium_mg,
+         sugar = production.sugar,
+         saturated_fat = production.saturated_fat,
+         cholesterol_mg = production.cholesterol_mg,
+         potassium_mg = production.potassium_mg,
+         calcium_mg = production.calcium_mg,
+         iron_mg = production.iron_mg,
+         vitamin_d_mcg = production.vitamin_d_mcg
+     from food_library production
+     where preview.scope = 'preview'
+       and production.scope = 'production'
+       and preview.name = production.name
+       and preview.fiber = 0
+       and preview.sodium_mg = 0`,
+  );
   for (const row of foods) {
     if (have.has(String(row.name))) continue;
     await sql(
-      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         randomUUID(),
         "preview",
@@ -43,6 +61,15 @@ async function ensurePreviewFoodLibrary(): Promise<void> {
         row.protein,
         row.carbs,
         row.fats,
+        row.fiber ?? 0,
+        row.sodium_mg ?? 0,
+        row.sugar ?? 0,
+        row.saturated_fat ?? 0,
+        row.cholesterol_mg ?? 0,
+        row.potassium_mg ?? 0,
+        row.calcium_mg ?? 0,
+        row.iron_mg ?? 0,
+        row.vitamin_d_mcg ?? 0,
       ],
     );
   }
@@ -163,8 +190,8 @@ async function cloneProductionToPreview(): Promise<void> {
   }
   for (const row of foods) {
     await sql(
-      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      `insert into food_library (id, scope, name, category, serving_qty, serving_unit, calories, protein, carbs, fats, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         randomUUID(),
         "preview",
@@ -176,6 +203,15 @@ async function cloneProductionToPreview(): Promise<void> {
         row.protein,
         row.carbs,
         row.fats,
+        row.fiber ?? 0,
+        row.sodium_mg ?? 0,
+        row.sugar ?? 0,
+        row.saturated_fat ?? 0,
+        row.cholesterol_mg ?? 0,
+        row.potassium_mg ?? 0,
+        row.calcium_mg ?? 0,
+        row.iron_mg ?? 0,
+        row.vitamin_d_mcg ?? 0,
       ],
     );
   }
@@ -183,8 +219,8 @@ async function cloneProductionToPreview(): Promise<void> {
     const next = randomUUID();
     clientMap.set(String(row.id), next);
     await sql(
-      `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id, can_edit_own_macros)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+      `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id, can_edit_own_macros, macro_variance_mode, macro_variance_value, sodium_limit_mg, sugar_limit_g, saturated_fat_limit_g, cholesterol_limit_mg, potassium_goal_mg, calcium_goal_mg, iron_goal_mg, vitamin_d_goal_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
       [
         next,
         "preview",
@@ -207,6 +243,16 @@ async function cloneProductionToPreview(): Promise<void> {
         row.body_fat_goal ?? "",
         row.trainerize_id ?? null,
         row.can_edit_own_macros ?? false,
+        row.macro_variance_mode ?? "grams",
+        row.macro_variance_value ?? 5,
+        row.sodium_limit_mg ?? 2300,
+        row.sugar_limit_g ?? null,
+        row.saturated_fat_limit_g ?? null,
+        row.cholesterol_limit_mg ?? null,
+        row.potassium_goal_mg ?? null,
+        row.calcium_goal_mg ?? null,
+        row.iron_goal_mg ?? null,
+        row.vitamin_d_goal_mcg ?? null,
       ],
     );
   }
@@ -383,6 +429,15 @@ async function cloneProductionToPreview(): Promise<void> {
     "protein",
     "carbs",
     "fats",
+    "fiber",
+    "sodium_mg",
+    "sugar",
+    "saturated_fat",
+    "cholesterol_mg",
+    "potassium_mg",
+    "calcium_mg",
+    "iron_mg",
+    "vitamin_d_mcg",
     "created_at",
     "serving_qty",
     "serving_unit",
@@ -398,6 +453,7 @@ async function cloneProductionToPreview(): Promise<void> {
     "protein_target",
     "carb_target",
     "fat_target",
+    "fiber_target",
   ]);
   await copySimple("saved_foods", clientIds, clientMap, [
     "food_name",
@@ -405,6 +461,15 @@ async function cloneProductionToPreview(): Promise<void> {
     "protein",
     "carbs",
     "fats",
+    "fiber",
+    "sodium_mg",
+    "sugar",
+    "saturated_fat",
+    "cholesterol_mg",
+    "potassium_mg",
+    "calcium_mg",
+    "iron_mg",
+    "vitamin_d_mcg",
   ]);
   await copySimple("body_stats", clientIds, clientMap, [
     "logged_on",

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AuthFrame } from "@/components/auth-frame";
+import { PasswordField } from "@/components/password-field";
 
 export default function SetupPage() {
   const [token, setToken] = useState("");
@@ -75,24 +76,22 @@ export default function SetupPage() {
         <form className="mt-6 grid gap-4" onSubmit={(event) => void submit(event)}>
           <label className="grid gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#e8cfc4]">
             Password
-            <input
-              className="min-h-12 rounded-2xl border border-[rgba(232,166,166,0.22)] bg-white/6 px-4 text-base text-[#f8f1ea] outline-none focus:border-[#e8a6a6] focus:shadow-[0_0_0_3px_rgba(232,166,166,0.22)]"
-              type="password"
+            <PasswordField
+              tone="auth"
               autoComplete="new-password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={setPassword}
               minLength={8}
               required
             />
           </label>
           <label className="grid gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#e8cfc4]">
             Confirm password
-            <input
-              className="min-h-12 rounded-2xl border border-[rgba(232,166,166,0.22)] bg-white/6 px-4 text-base text-[#f8f1ea] outline-none focus:border-[#e8a6a6] focus:shadow-[0_0_0_3px_rgba(232,166,166,0.22)]"
-              type="password"
+            <PasswordField
+              tone="auth"
               autoComplete="new-password"
               value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
+              onChange={setConfirm}
               minLength={8}
               required
             />

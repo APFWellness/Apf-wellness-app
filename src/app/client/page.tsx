@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
+import { WeekSchedule } from "@/components/week-schedule";
+import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 
@@ -18,6 +20,8 @@ type TodayPayload = {
     carb_target: number;
     fat_target: number;
     current_week: number;
+    macro_variance_mode?: string;
+    macro_variance_value?: number;
   };
   day_target?: {
     day_type: string;
@@ -25,13 +29,14 @@ type TodayPayload = {
     protein_target: number;
     carb_target: number;
     fat_target: number;
+    fiber_target?: number;
   };
   workout: { id: string; name: string; focus: string; week_number: number; day_number: number; phase_name?: string | null } | null;
   optionalSaturday?: string;
   calendarLabel?: string;
   session: { id: string; status: string } | null;
   habits: { id: string; name: string; completed: boolean }[];
-  nutrition: { calories: number; protein: number; carbs: number; fats: number };
+  nutrition: { calories: number; protein: number; carbs: number; fats: number; fiber?: number };
   streak: number;
   restDay: boolean;
 };
@@ -56,8 +61,10 @@ export default function ClientTodayPage() {
   const proteinGoal = data.day_target?.protein_target ?? data.client.protein_target;
   const carbGoal = data.day_target?.carb_target ?? data.client.carb_target;
   const fatGoal = data.day_target?.fat_target ?? data.client.fat_target;
+  const fiberGoal = data.day_target?.fiber_target ?? 25;
   const carbs = Number(data.nutrition?.carbs ?? 0);
   const fats = Number(data.nutrition?.fats ?? 0);
+  const fiber = Number(data.nutrition?.fiber ?? 0);
   const remaining = Math.round(calorieGoal - calories);
   const caloriePct = Math.min(100, Math.round((calories / calorieGoal) * 100));
 
@@ -87,6 +94,8 @@ export default function ClientTodayPage() {
           )}
         </div>
       </section>
+
+      <WeekSchedule clientId={data.client.id} />
 
       <section className="card p-5">
         <div className="flex items-center justify-between">
@@ -129,26 +138,100 @@ export default function ClientTodayPage() {
         </form>
       </section>
 
-      <section className="card p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="display text-2xl">Fuel</h2>
-          <Link href="/client/nutrition" className="tap inline-flex items-center text-sm font-bold">Open diary</Link>
-        </div>
-        <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-muted">
-          {data.day_target?.day_type ?? "Daily"} Target
-        </p>
-        <p className="mt-2 text-sm text-muted">
-          {remaining} kcal remaining · {Math.round(protein)} / {proteinGoal}g protein · {Math.round(carbs)} / {carbGoal}g carbs · {Math.round(fats)} / {fatGoal}g fat
-        </p>
-        <div className="mt-3 h-3 overflow-hidden rounded-full bg-cream">
-          <div className="h-full rounded-full bg-blush" style={{ width: `${caloriePct}%` }} />
-        </div>
-      </section>
+      <TodayMacros
+        dayType={data.day_target?.day_type ?? "Daily"}
+        variance={normalizeVariance(data.client.macro_variance_mode, data.client.macro_variance_value)}
+        calories={calories}
+        calorieGoal={calorieGoal}
+        protein={protein}
+        proteinGoal={proteinGoal}
+        carbs={carbs}
+        carbGoal={carbGoal}
+        fats={fats}
+        fatGoal={fatGoal}
+        fiber={fiber}
+        fiberGoal={fiberGoal}
+        remaining={remaining}
+        caloriePct={caloriePct}
+      />
 
       <Link href="/store" className="card block p-5">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Programs store</p>
         <p className="display mt-1 text-2xl">Browse APF premade programs</p>
       </Link>
     </div>
+  );
+}
+
+function TodayMacros({
+  dayType,
+  variance,
+  calories,
+  calorieGoal,
+  protein,
+  proteinGoal,
+  carbs,
+  carbGoal,
+  fats,
+  fatGoal,
+  fiber,
+  fiberGoal,
+  remaining,
+  caloriePct,
+}: {
+  dayType: string;
+  variance: ReturnType<typeof normalizeVariance>;
+  calories: number;
+  calorieGoal: number;
+  protein: number;
+  proteinGoal: number;
+  carbs: number;
+  carbGoal: number;
+  fats: number;
+  fatGoal: number;
+  fiber: number;
+  fiberGoal: number;
+  remaining: number;
+  caloriePct: number;
+}) {
+  const rows = [
+    { label: "Calories", logged: calories, target: calorieGoal, unit: "" },
+    { label: "Protein", logged: protein, target: proteinGoal, unit: "g" },
+    { label: "Carbs", logged: carbs, target: carbGoal, unit: "g" },
+    { label: "Fat", logged: fats, target: fatGoal, unit: "g" },
+    { label: "Fiber", logged: fiber, target: fiberGoal, unit: "g" },
+  ];
+  return (
+    <section className="card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Today&apos;s Macros</p>
+          <h2 className="display text-2xl">{dayType}</h2>
+        </div>
+        <p className="text-sm font-bold">{remaining} kcal left</p>
+      </div>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-cream">
+        <div className="h-full rounded-full bg-blush" style={{ width: `${caloriePct}%` }} />
+      </div>
+      <div className="mt-4 space-y-3">
+        {rows.map((row) => {
+          const status = macroStatus(row.logged, row.target, variance, row.unit);
+          const pct = row.target > 0 ? Math.min(100, Math.round((row.logged / row.target) * 100)) : 0;
+          return (
+            <div key={row.label}>
+              <div className="flex justify-between gap-2 text-sm font-bold">
+                <span>{row.label}</span>
+                <span>{Math.round(row.logged)}{row.unit} / {row.target}{row.unit}</span>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-cream">
+                <div className={`h-full rounded-full ${status.onTarget ? "bg-[#3d8b62]" : "bg-blush"}`} style={{ width: `${pct}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted">{status.detail}</p>
+            </div>
+          );
+        })}
+      </div>
+      <Link href="/client/nutrition" className="btn btn-ghost mt-4 w-full">Open nutrition diary</Link>
+    </section>
   );
 }
