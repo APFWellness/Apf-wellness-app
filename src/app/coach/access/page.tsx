@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useSession } from "@/components/session";
 import { PasswordField } from "@/components/password-field";
+import { isManagerRole, roleLabel } from "@/lib/client-access";
 
 type Account = {
   id: string;
@@ -11,6 +12,8 @@ type Account = {
   email: string;
   role?: string;
   password_set: boolean;
+  client_id?: string;
+  assigned_trainer_id?: string | null;
 };
 
 export default function AccessPage() {
@@ -21,6 +24,7 @@ export default function AccessPage() {
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [passwords, setPasswords] = useState<Record<string, string>>({});
+  const [member, setMember] = useState({ name: "", email: "", role: "Trainer" });
 
   async function load() {
     const data = await api<{ trainers: Account[]; clients: Account[] }>("/api/access");
@@ -64,17 +68,17 @@ export default function AccessPage() {
     }
   }
 
-  if (me && me.viewer.role !== "Admin") {
-    return <p className="text-sm text-muted">Admin access is required to manage studio logins.</p>;
+  if (me && !isManagerRole(me.viewer.role)) {
+    return <p className="text-sm text-muted">Manager access is required to manage studio logins.</p>;
   }
 
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Admin</p>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Managers</p>
         <h1 className="display text-4xl">Team & Client Access</h1>
         <p className="mt-2 text-sm text-muted">
-          Create a one-time setup link, or set a password directly for a trainer or client.
+          Set a team member as Manager or Trainer, create a one-time setup link, or set a password.
         </p>
       </div>
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
@@ -93,23 +97,62 @@ export default function AccessPage() {
           </button>
         </div>
       )}
+      <form
+        className="card grid gap-3 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError("");
+          void api("/api/access/trainer", { method: "POST", body: JSON.stringify(member) })
+            .then(() => {
+              setMember({ name: "", email: "", role: "Trainer" });
+              return load();
+            })
+            .catch((err: Error) => setError(err.message));
+        }}
+      >
+        <h2 className="display text-2xl">Add team member</h2>
+        <input className="field" placeholder="Name" value={member.name} onChange={(e) => setMember({ ...member, name: e.target.value })} required />
+        <input className="field" placeholder="Email" type="email" value={member.email} onChange={(e) => setMember({ ...member, email: e.target.value })} required />
+        <select className="field" value={member.role} onChange={(e) => setMember({ ...member, role: e.target.value })}>
+          <option value="Trainer">Trainer</option>
+          <option value="Manager">Manager</option>
+        </select>
+        <button className="btn btn-primary" type="submit">Add team member</button>
+      </form>
       <AccessGroup
-        title="Trainers"
+        title="Team"
         accounts={trainers}
         accountType="trainer"
         passwords={passwords}
         onPassword={(id, value) => setPasswords((current) => ({ ...current, [id]: value }))}
         onLink={createLink}
         onSet={setPassword}
+        onRole={async (accountId, role) => {
+          setError("");
+          try {
+            await api("/api/access/role", { method: "POST", body: JSON.stringify({ account_id: accountId, role }) });
+            await load();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not change that role");
+          }
+        }}
       />
       <AccessGroup
         title="Clients"
         accounts={clients}
         accountType="client"
+        trainers={trainers}
         passwords={passwords}
         onPassword={(id, value) => setPasswords((current) => ({ ...current, [id]: value }))}
         onLink={createLink}
         onSet={setPassword}
+        onAssigned={async (clientId, trainerId) => {
+          await api(`/api/clients/${clientId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ assigned_trainer_id: trainerId }),
+          });
+          await load();
+        }}
       />
     </div>
   );
@@ -120,17 +163,23 @@ function AccessGroup({
   accounts,
   accountType,
   passwords,
+  trainers = [],
   onPassword,
   onLink,
   onSet,
+  onAssigned,
+  onRole,
 }: {
   title: string;
   accounts: Account[];
   accountType: "trainer" | "client";
   passwords: Record<string, string>;
+  trainers?: Account[];
   onPassword: (id: string, value: string) => void;
   onLink: (accountType: "trainer" | "client", accountId: string) => Promise<void>;
   onSet: (accountType: "trainer" | "client", accountId: string) => Promise<void>;
+  onAssigned?: (clientId: string, trainerId: string) => Promise<void>;
+  onRole?: (accountId: string, role: string) => Promise<void>;
 }) {
   return (
     <section className="space-y-3">
@@ -140,10 +189,38 @@ function AccessGroup({
           <div>
             <h3 className="display text-2xl">{account.name}</h3>
             <p className="text-sm text-muted">
-              {account.email || "No email"} · {account.role ?? "Client"} ·{" "}
+              {account.email || "No email"} · {accountType === "trainer" ? roleLabel(account.role) : "Client"} ·{" "}
               {account.password_set ? "Password set" : "No password yet"}
             </p>
           </div>
+          {accountType === "trainer" && onRole && (
+            <label className="grid gap-1 text-sm font-bold">
+              Role
+              <select
+                className="field"
+                value={isManagerRole(account.role) ? "Manager" : "Trainer"}
+                onChange={(event) => void onRole(account.id, event.target.value)}
+              >
+                <option value="Manager">Manager</option>
+                <option value="Trainer">Trainer</option>
+              </select>
+            </label>
+          )}
+          {accountType === "client" && account.client_id && onAssigned && (
+            <label className="grid gap-1 text-sm font-bold">
+              Assigned Trainer
+              <select
+                className="field"
+                value={account.assigned_trainer_id ?? ""}
+                onChange={(event) => void onAssigned(account.client_id!, event.target.value)}
+              >
+                <option value="">Unassigned (All Trainers)</option>
+                {trainers.map((trainer) => (
+                  <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <PasswordField
               placeholder="Set or reset password"

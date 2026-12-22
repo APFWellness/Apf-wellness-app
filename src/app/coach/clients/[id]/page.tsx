@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { NutritionDiary } from "@/components/nutrition-diary";
+import { CoachNutritionReview } from "@/components/coach-nutrition-review";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { PhotoGallery } from "@/components/photo-gallery";
+import { MonthCalendar } from "@/components/month-calendar";
 import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { api } from "@/lib/api";
@@ -17,6 +18,8 @@ type ClientDetail = {
     name: string;
     email: string;
     coach_name: string;
+    assigned_trainer_id?: string | null;
+    assigned_trainer_name?: string | null;
     program_name: string | null;
     program_id: string | null;
     phase_name: string | null;
@@ -45,12 +48,16 @@ export default function CoachClientPage() {
   const [masterId, setMasterId] = useState("");
   const [programMessage, setProgramMessage] = useState("");
   const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
+  const [trainers, setTrainers] = useState<{ id: string; name: string }[]>([]);
+  const [assignedTrainer, setAssignedTrainer] = useState("");
+  const [assignMessage, setAssignMessage] = useState("");
 
   async function loadClient() {
     const data = await api<ClientDetail>(`/api/clients/${params.id}`);
     setDetail(data);
     setNotes(data.client.notes);
     setLoginEmail(data.client.email ?? "");
+    setAssignedTrainer(data.client.assigned_trainer_id ?? "");
   }
 
   useEffect(() => {
@@ -60,6 +67,7 @@ export default function CoachClientPage() {
       setMasterId((current) => current || rows[0]?.id || "");
     });
     void api<ProgressPhoto[]>(`/api/photos?clientId=${params.id}`).then(setPhotos);
+    void api<{ id: string; name: string }[]>("/api/trainers").then(setTrainers).catch(() => setTrainers([]));
   }, [params.id]);
 
   if (!detail) return <p>Loading client…</p>;
@@ -68,7 +76,38 @@ export default function CoachClientPage() {
     <div className="space-y-4">
       <Link href="/coach" className="tap inline-flex items-center text-sm font-bold text-muted">Back to roster</Link>
       <h1 className="display text-4xl">{detail.client.name}</h1>
-      <p className="text-muted">{detail.client.coach_name ?? "No trainer assigned"} · {detail.client.program_name ?? "No program"}{detail.client.phase_name ? ` · ${detail.client.phase_name}` : ""} · Week {detail.client.current_week}</p>
+      <p className="text-muted">{detail.client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {detail.client.program_name ?? "No program"}{detail.client.phase_name ? ` · ${detail.client.phase_name}` : ""} · Week {detail.client.current_week}</p>
+      <section className="card space-y-3 p-4">
+        <label className="text-sm font-bold" htmlFor="assigned-trainer">Assigned Trainer</label>
+        <select
+          id="assigned-trainer"
+          className="field"
+          value={assignedTrainer}
+          onChange={(event) => setAssignedTrainer(event.target.value)}
+        >
+          <option value="">Unassigned (All Trainers)</option>
+          {trainers.map((trainer) => (
+            <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
+          ))}
+        </select>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setAssignMessage("");
+            void api(`/api/clients/${params.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ assigned_trainer_id: assignedTrainer }),
+            })
+              .then(() => loadClient())
+              .then(() => setAssignMessage("Assigned trainer saved."))
+              .catch((err: Error) => setAssignMessage(err.message));
+          }}
+        >
+          Save assigned trainer
+        </button>
+        {assignMessage && <p className="text-sm text-muted">{assignMessage}</p>}
+      </section>
       <p className="text-sm">{detail.client.calorie_target} cal · {detail.client.protein_target}g P / {detail.client.carb_target}g C / {detail.client.fat_target}g F{detail.client.water_target_oz ? ` · ${detail.client.water_target_oz} oz water` : ""}{detail.client.steps_goal ? ` · ${detail.client.steps_goal.toLocaleString()} steps` : ""}{detail.client.body_fat_goal ? ` · ${detail.client.body_fat_goal}` : ""}</p>
       <section className="card space-y-3 p-4">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Program</p>
@@ -127,9 +166,9 @@ export default function CoachClientPage() {
         {emailMessage && <p className="text-sm text-muted">{emailMessage}</p>}
       </form>
       <div className="flex gap-2 overflow-x-auto">
-        {["workouts", "food", "stats", "progress"].map((item) => (
+        {["workouts", "calendar", "food", "stats", "progress"].map((item) => (
           <Link key={item} href={`/coach/clients/${params.id}?tab=${item}`} className={`btn ${tab === item ? "btn-primary" : "btn-ghost"}`}>
-            {item === "workouts" ? "Workouts" : item === "food" ? "Food diary" : item === "stats" ? "Body stats" : "Progress"}
+            {item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : "Progress"}
           </Link>
         ))}
         <Link href={`/coach/messages?client=${params.id}`} className="btn btn-ghost">Messages</Link>
@@ -148,6 +187,7 @@ export default function CoachClientPage() {
         </form>
       )}
       {tab === "workouts" && <WeekSchedule clientId={params.id} />}
+      {tab === "calendar" && <MonthCalendar clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}
@@ -162,12 +202,12 @@ export default function CoachClientPage() {
           ))}
         </div>
       )}
-      {tab !== "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
-      {tab === "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
-      {tab === "food" && <NutritionDiary clientId={params.id} mode="coach" />}
+      {tab !== "food" && tab !== "calendar" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
+      {tab === "food" && <CoachNutritionReview clientId={params.id} />}
       {tab === "stats" && <BodyStatsPanel clientId={params.id} />}
       {tab === "progress" && (
         <div className="space-y-4">
+          <BodyStatsPanel clientId={params.id} />
           <PhotoCompare photos={photos} />
           <PhotoGallery photos={photos} />
         </div>

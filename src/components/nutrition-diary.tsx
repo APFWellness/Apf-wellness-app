@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-controls";
+import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
-const MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"] as const;
+import { MEALS, normalizeMeal } from "@/lib/meals";
+import { AMOUNT_UNITS, formatLoggedAmount, servingBasis, servingMultiplier, unitLabel } from "@/lib/servings";
+import { studioToday } from "@/lib/dates";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type DayTarget = {
@@ -29,6 +32,10 @@ type Log = {
   serving_qty: number;
   serving_unit: string;
   servings: number;
+  logged_amount?: number | null;
+  logged_unit?: string | null;
+  serving_grams?: number | null;
+  serving_ml?: number | null;
   fiber?: number;
   sodium_mg?: number;
   sugar?: number;
@@ -101,14 +108,23 @@ type DiaryPayload = {
 export function NutritionDiary({
   clientId,
   mode,
+  initialDay,
+  showCoachTools = true,
+  onDayChange,
 }: {
   clientId: string;
   mode: "client" | "coach";
+  initialDay?: string;
+  showCoachTools?: boolean;
+  onDayChange?: (day: string) => void;
 }) {
-  const [day, setDay] = useState("");
+  const [day, setDay] = useState(initialDay ?? "");
   const [data, setData] = useState<DiaryPayload | null>(null);
   const [meal, setMeal] = useState<(typeof MEALS)[number] | null>(null);
+  const [copy, setCopy] = useState<{ kind: "day" } | { kind: "meal"; meal: (typeof MEALS)[number] } | null>(null);
+  const [editing, setEditing] = useState<Log | null>(null);
   const [error, setError] = useState("");
+  const [macroView, setMacroView] = useMacroView();
 
   async function load(nextDay = day) {
     const query = new URLSearchParams({ clientId });
@@ -116,11 +132,12 @@ export function NutritionDiary({
     const payload = await api<DiaryPayload>(`/api/nutrition?${query.toString()}`);
     setData(payload);
     setDay(payload.day);
+    onDayChange?.(payload.day);
   }
 
   useEffect(() => {
-    void load("").catch((err: Error) => setError(err.message));
-  }, [clientId]);
+    void load(initialDay || "").catch((err: Error) => setError(err.message));
+  }, [clientId, initialDay]);
 
   const totals = useMemo(() => sumLogs(data?.logs ?? []), [data]);
 
@@ -144,9 +161,19 @@ export function NutritionDiary({
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{weekdayLabel}</p>
           <h1 className="display text-3xl">{mode === "coach" ? data.client.name : "Diary"}</h1>
           <p className="text-sm font-bold text-[#9a5b12]">{target.day_type} Target</p>
+          <input
+            className="field mt-2"
+            type="date"
+            value={data.day}
+            aria-label="Diary date"
+            onChange={(event) => void load(event.target.value)}
+          />
         </div>
         <button className="btn btn-ghost" onClick={() => void shift(1)}>Next</button>
       </div>
+      <button className="btn btn-ghost w-full" type="button" onClick={() => setCopy({ kind: "day" })}>
+        Copy Day
+      </button>
 
       <section className="card p-4">
         <p className="text-center text-xs font-bold uppercase tracking-[0.16em] text-muted">Calories remaining</p>
@@ -158,45 +185,32 @@ export function NutritionDiary({
         <p className="mt-2 text-center text-sm text-muted">
           {target.calorie_target} − {Math.round(totals.calories)} = {remaining}
         </p>
-        <div className="mt-4 space-y-3">
-          <MacroBar label="Protein" value={totals.protein} target={target.protein_target} />
-          <MacroBar label="Carbs" value={totals.carbs} target={target.carb_target} />
-          <MacroBar label="Fat" value={totals.fats} target={target.fat_target} />
-          <MacroBar label="Fiber" value={totals.fiber} target={target.fiber_target ?? 25} />
+        <div className="mt-4 flex justify-center">
+          <MacroViewToggle mode={macroView} onChange={setMacroView} />
+        </div>
+        <div className="mt-4">
+          <MacroSummaryRows
+            mode={macroView}
+            values={{
+              protein: totals.protein,
+              proteinGoal: target.protein_target,
+              carbs: totals.carbs,
+              carbGoal: target.carb_target,
+              fats: totals.fats,
+              fatGoal: target.fat_target,
+              fiber: totals.fiber,
+              fiberGoal: target.fiber_target ?? 25,
+              sodium: totals.sodium_mg,
+              sodiumLimit: Number(diary.client.sodium_limit_mg ?? 2300),
+            }}
+          />
         </div>
       </section>
 
       <MicrosSection client={diary.client} totals={totals} mode={mode} clientId={clientId} onSaved={() => void load(diary.day)} />
 
-      {mode === "client" && (
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            className="btn btn-ghost"
-            onClick={() =>
-              void api("/api/nutrition/copy-day", {
-                method: "POST",
-                body: JSON.stringify({ client_id: clientId, to_day: data.day }),
-              }).then(() => load(data.day))
-            }
-          >
-            Copy previous day
-          </button>
-          <button
-            className="btn btn-ghost"
-            onClick={() =>
-              void api("/api/nutrition/copy-meal", {
-                method: "POST",
-                body: JSON.stringify({ client_id: clientId, to_day: data.day, meal_type: "Breakfast" }),
-              }).then(() => load(data.day))
-            }
-          >
-            Copy breakfast
-          </button>
-        </div>
-      )}
-
       {MEALS.map((mealName) => {
-        const rows = data.logs.filter((log) => log.meal_type === mealName);
+        const rows = data.logs.filter((log) => normalizeMeal(log.meal_type) === mealName);
         const mealTotals = sumLogs(rows);
         return (
           <section key={mealName} className="card overflow-hidden">
@@ -213,33 +227,30 @@ export function NutritionDiary({
                   <div>
                     <p className="font-bold">{log.food_name}</p>
                     <p className="text-sm text-muted">
-                      {servingLabel(log.servings, log.serving_qty, log.serving_unit)} · {Math.round(log.calories)} kcal · {Math.round(log.protein)}p · {Math.round(log.carbs)}c · {Math.round(log.fats)}f
+                      {log.logged_amount ? formatLoggedAmount(Number(log.logged_amount), log.logged_unit || "serving") : servingLabel(log.servings, log.serving_qty, log.serving_unit)} · {Math.round(log.calories)} kcal · {Math.round(log.protein)}p · {Math.round(log.carbs)}c · {Math.round(log.fats)}f
                     </p>
                   </div>
                   {mode === "client" && (
-                    <button className="tap px-2 text-sm font-bold" onClick={() => void api(`/api/nutrition/${log.id}`, { method: "DELETE" }).then(() => load(data.day))}>
-                      Remove
-                    </button>
+                    <div className="flex gap-2">
+                      <button className="tap px-2 text-sm font-bold" type="button" onClick={() => setEditing(log)}>Edit</button>
+                      <button className="tap px-2 text-sm font-bold" onClick={() => void api(`/api/nutrition/${log.id}`, { method: "DELETE" }).then(() => load(data.day))}>
+                        Remove
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
             </div>
-            {mode === "client" && (
-              <div className="flex gap-2 p-3">
+            <div className="flex gap-2 p-3">
+              {mode === "client" && (
                 <button className="btn btn-primary flex-1" onClick={() => setMeal(mealName)}>+ Add Food</button>
-                <button
-                  className="btn btn-ghost"
-                  onClick={() =>
-                    void api("/api/nutrition/copy-meal", {
-                      method: "POST",
-                      body: JSON.stringify({ client_id: clientId, to_day: data.day, meal_type: mealName }),
-                    }).then(() => load(data.day))
-                  }
-                >
-                  Copy meal
+              )}
+              {rows.length > 0 && (
+                <button className="btn btn-ghost" type="button" onClick={() => setCopy({ kind: "meal", meal: mealName })}>
+                  Copy Meal
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </section>
         );
       })}
@@ -292,11 +303,11 @@ export function NutritionDiary({
         />
       )}
 
-      {mode === "coach" && (
+      {mode === "coach" && showCoachTools && (
         <CoachMacroControls clientId={clientId} onSaved={() => void load(diary.day)} />
       )}
 
-      {mode === "coach" && (
+      {mode === "coach" && showCoachTools && (
         <CoachNutritionTools
           clientId={clientId}
           day={data.day}
@@ -304,6 +315,30 @@ export function NutritionDiary({
           standing={data.client.nutrition_notes}
           trainingWeekdays={data.training_weekdays ?? [1, 2, 4, 5]}
           onSaved={() => load(data.day)}
+        />
+      )}
+
+      {copy && (
+        <CopyDialog
+          clientId={clientId}
+          fromDay={data.day}
+          meal={copy.kind === "meal" ? copy.meal : null}
+          onClose={() => setCopy(null)}
+          onCopied={(targetDay) => {
+            setCopy(null);
+            void load(targetDay);
+          }}
+        />
+      )}
+
+      {editing && (
+        <EditFoodDialog
+          log={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load(data.day);
+          }}
         />
       )}
 
@@ -325,7 +360,7 @@ export function NutritionDiary({
   );
 }
 
-function CoachNutritionTools({
+export function CoachNutritionTools({
   clientId,
   day,
   note,
@@ -344,6 +379,7 @@ function CoachNutritionTools({
   const [dayNote, setDayNote] = useState(note);
   const [standingNote, setStandingNote] = useState(standing);
   const [fromDay, setFromDay] = useState(1);
+  const [trainingDays, setTrainingDays] = useState(trainingWeekdays);
 
   function applyPreset(trainingDays: number[]) {
     const monday = days.find((row) => row.weekday === 1);
@@ -370,7 +406,14 @@ function CoachNutritionTools({
     setDayNote(note);
     setStandingNote(standing);
     void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
-  }, [clientId, note, standing]);
+    if (!note && !standing) {
+      void api<DiaryPayload>(`/api/nutrition?clientId=${clientId}&date=${day}`).then((payload) => {
+        setDayNote(payload.day_note);
+        setStandingNote(payload.client.nutrition_notes);
+        if (payload.training_weekdays?.length) setTrainingDays(payload.training_weekdays);
+      });
+    }
+  }, [clientId, note, standing, day]);
 
   function updateDay(weekday: number, patch: Partial<DayTarget>) {
     setDays((current) => current.map((row) => (row.weekday === weekday ? { ...row, ...patch } : row)));
@@ -401,7 +444,7 @@ function CoachNutritionTools({
           >
             Copy to all days
           </button>
-          <button className="btn btn-blush" onClick={() => applyPreset(trainingWeekdays)}>
+          <button className="btn btn-blush" onClick={() => applyPreset(trainingDays)}>
             Training / Rest helper
           </button>
           <button className="btn btn-ghost" onClick={() => applyPreset([1, 2, 4, 5])}>
@@ -413,7 +456,7 @@ function CoachNutritionTools({
         </div>
         <p className="text-xs text-muted">
           Helper uses Monday as the training template, then sets rest days 200 kcal and 40g carbs lower.
-          Program days: {trainingWeekdays.map((weekday) => WEEKDAYS[weekday - 1].slice(0, 3)).join(", ")}.
+          Program days: {trainingDays.map((weekday) => WEEKDAYS[weekday - 1].slice(0, 3)).join(", ")}.
         </p>
         <div className="space-y-3">
           {days.map((row) => (
@@ -478,6 +521,188 @@ function CoachNutritionTools({
   );
 }
 
+function CopyDialog({
+  clientId,
+  fromDay,
+  meal,
+  onClose,
+  onCopied,
+}: {
+  clientId: string;
+  fromDay: string;
+  meal: (typeof MEALS)[number] | null;
+  onClose: () => void;
+  onCopied: (targetDay: string) => void;
+}) {
+  const today = studioToday();
+  const tomorrow = shiftDate(today, 1);
+  const [targetDay, setTargetDay] = useState(today);
+  const [targetMeal, setTargetMeal] = useState<(typeof MEALS)[number]>(meal ?? "Meal 1");
+  const [message, setMessage] = useState("");
+
+  async function copyTo(day: string, sourceDay = fromDay) {
+    setMessage("");
+    try {
+      if (meal) {
+        await api("/api/nutrition/copy-meal", {
+          method: "POST",
+          body: JSON.stringify({
+            client_id: clientId,
+            from_day: sourceDay,
+            to_day: day,
+            meal_type: meal,
+            to_meal: targetMeal,
+          }),
+        });
+      } else {
+        await api("/api/nutrition/copy-day", {
+          method: "POST",
+          body: JSON.stringify({ client_id: clientId, from_day: sourceDay, to_day: day }),
+        });
+      }
+      onCopied(day);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not copy");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+      <div className="card w-full max-w-md space-y-3 p-4">
+        <h2 className="display text-2xl">{meal ? `Copy ${meal}` : "Copy Day"}</h2>
+        <p className="text-sm text-muted">
+          {meal ? `Copy ${meal} from this day to another day and meal.` : "Copy every meal from this day to another date."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`btn ${targetDay === today ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTargetDay(today)}>Today</button>
+          <button className={`btn ${targetDay === tomorrow ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setTargetDay(tomorrow)}>Tomorrow</button>
+        </div>
+        <label className="grid gap-1 text-sm font-bold">
+          Date
+          <input className="field" type="date" value={targetDay} onChange={(e) => setTargetDay(e.target.value)} />
+        </label>
+        {meal && (
+          <label className="grid gap-1 text-sm font-bold">
+            Meal
+            <select className="field" value={targetMeal} onChange={(e) => setTargetMeal(e.target.value as (typeof MEALS)[number])}>
+              {MEALS.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {message && <p className="text-sm text-[#9b2c2c]">{message}</p>}
+        <button className="btn btn-primary w-full" type="button" onClick={() => void copyTo(targetDay)}>
+          Copy
+        </button>
+        {!meal && (
+          <button className="btn btn-ghost w-full" type="button" onClick={() => void copyTo(fromDay, shiftDate(fromDay, -1))}>
+            Copy yesterday into this day
+          </button>
+        )}
+        <button className="btn btn-ghost w-full" type="button" onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function EditFoodDialog({
+  log,
+  onClose,
+  onSaved,
+}: {
+  log: Log;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const initialUnit = (AMOUNT_UNITS as readonly string[]).includes(log.logged_unit || "")
+    ? (log.logged_unit as (typeof AMOUNT_UNITS)[number])
+    : "serving";
+  const [amount, setAmount] = useState(String(log.logged_amount ?? log.servings ?? 1));
+  const [unit, setUnit] = useState<(typeof AMOUNT_UNITS)[number]>(initialUnit);
+  const [meal, setMeal] = useState(normalizeMeal(log.meal_type) ?? "Meal 1");
+  const [error, setError] = useState("");
+  const basisFood = {
+    serving_qty: log.serving_qty,
+    serving_unit: log.serving_unit,
+    serving_grams: log.serving_grams,
+    serving_ml: log.serving_ml,
+  };
+  const previousAmount = Number(log.logged_amount ?? log.servings ?? 1) || 1;
+  const previousUnit = log.logged_unit || "serving";
+  const previousMultiplier = servingMultiplier(previousAmount, previousUnit, basisFood) || 1;
+  const nextAmount = Number(amount) || 0;
+  const nextMultiplier = servingMultiplier(nextAmount, unit, basisFood);
+  const factor = previousMultiplier > 0 ? nextMultiplier / previousMultiplier : nextMultiplier;
+  const scaled = {
+    calories: round1(Number(log.calories) * factor),
+    protein: round1(Number(log.protein) * factor),
+    carbs: round1(Number(log.carbs) * factor),
+    fats: round1(Number(log.fats) * factor),
+    ...scaleMicros(log as unknown as Record<string, unknown>, factor, 1),
+  };
+  const basis = servingBasis(basisFood);
+
+  async function save() {
+    setError("");
+    try {
+      await api(`/api/nutrition/${log.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          meal_type: meal,
+          logged_amount: nextAmount,
+          logged_unit: unit,
+          servings: nextAmount,
+          serving_qty: log.serving_qty,
+          serving_unit: log.serving_unit,
+          serving_grams: basis.grams,
+          serving_ml: basis.ml,
+          ...scaled,
+        }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update that food");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+      <div className="card w-full max-w-md space-y-3 p-4">
+        <h2 className="display text-2xl">Edit {log.food_name}</h2>
+        <div className="grid grid-cols-[1fr_140px] gap-2">
+          <label className="text-sm font-bold">
+            Amount
+            <input className="field mt-1" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <label className="text-sm font-bold">
+            Unit
+            <select className="field mt-1" value={unit} onChange={(e) => setUnit(e.target.value as (typeof AMOUNT_UNITS)[number])}>
+              {AMOUNT_UNITS.map((item) => (
+                <option key={item} value={item}>{unitLabel(item, basisFood)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="grid gap-1 text-sm font-bold">
+          Meal
+          <select className="field" value={meal} onChange={(e) => setMeal(e.target.value as (typeof MEALS)[number])}>
+            {MEALS.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+        <p className="text-sm font-bold">
+          {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f · {scaled.fiber}g fiber · {scaled.sodium_mg}mg sodium
+        </p>
+        {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+        <button className="btn btn-primary w-full" type="button" onClick={() => void save()}>Save changes</button>
+        <button className="btn btn-ghost w-full" type="button" onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 function AddFoodModal({
   clientId,
   day,
@@ -502,6 +727,7 @@ function AddFoodModal({
   const [searchingRemote, setSearchingRemote] = useState(false);
   const [selected, setSelected] = useState<FoodHit | null>(null);
   const [servings, setServings] = useState("1");
+  const [unit, setUnit] = useState<(typeof AMOUNT_UNITS)[number]>("serving");
   const [quick, setQuick] = useState({
     name: "",
     calories: "",
@@ -536,15 +762,17 @@ function AddFoodModal({
     return () => clearTimeout(handle);
   }, [query]);
 
-  const multiplier = Number(servings) || 0;
+  const amount = Number(servings) || 0;
   const baseServings = selected?.servings && selected.food_name ? selected.servings : 1;
+  const multiplier = selected ? servingMultiplier(amount, unit, selected) / baseServings : 0;
+  const basis = selected ? servingBasis(selected) : { grams: null, ml: null };
   const scaled = selected
     ? {
-        calories: round1((Number(selected.calories) / baseServings) * multiplier),
-        protein: round1((Number(selected.protein) / baseServings) * multiplier),
-        carbs: round1((Number(selected.carbs) / baseServings) * multiplier),
-        fats: round1((Number(selected.fats) / baseServings) * multiplier),
-        ...scaleMicros(selected as unknown as Record<string, unknown>, multiplier, baseServings),
+        calories: round1(Number(selected.calories) * multiplier),
+        protein: round1(Number(selected.protein) * multiplier),
+        carbs: round1(Number(selected.carbs) * multiplier),
+        fats: round1(Number(selected.fats) * multiplier),
+        ...scaleMicros(selected as unknown as Record<string, unknown>, multiplier, 1),
       }
     : null;
 
@@ -560,7 +788,11 @@ function AddFoodModal({
         food_id: selected.id && !String(selected.id).startsWith("off-") ? selected.id : null,
         serving_qty: selected.serving_qty ?? 1,
         serving_unit: selected.serving_unit ?? "serving",
-        servings: multiplier,
+        servings: amount,
+        logged_amount: amount,
+        logged_unit: unit,
+        serving_grams: basis.grams,
+        serving_ml: basis.ml,
         ...scaled,
       }),
     });
@@ -642,6 +874,7 @@ function AddFoodModal({
                   onClick={() => {
                     setSelected(food);
                     setServings(String(food.servings || 1));
+                    setUnit("serving");
                   }}
                 >
                   <p className="font-bold">{food.name || food.food_name}</p>
@@ -653,15 +886,25 @@ function AddFoodModal({
             </div>
             {selected && scaled && (
               <div className="mt-3 rounded-2xl bg-cream p-3">
-                <label className="text-sm font-bold">
-                  Servings
-                  <input className="field mt-1" value={servings} onChange={(e) => setServings(e.target.value)} />
-                </label>
+                <div className="grid grid-cols-[1fr_140px] gap-2">
+                  <label className="text-sm font-bold">
+                    Amount
+                    <input className="field mt-1" inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} />
+                  </label>
+                  <label className="text-sm font-bold">
+                    Unit
+                    <select className="field mt-1" value={unit} onChange={(e) => setUnit(e.target.value as (typeof AMOUNT_UNITS)[number])}>
+                      {AMOUNT_UNITS.map((item) => (
+                        <option key={item} value={item}>{unitLabel(item, selected)}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <p className="mt-2 text-sm">
-                  {servings} × {selected.serving_qty ?? 1} {selected.serving_unit ?? "serving"}
+                  {formatLoggedAmount(amount || 0, unit)}
                 </p>
                 <p className="font-bold">
-                  {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f · {scaled.fiber}g fiber
+                  {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f · {scaled.fiber}g fiber · {scaled.sodium_mg}mg sodium
                 </p>
                 <button className="btn btn-primary mt-3 w-full" onClick={() => void addSelected()}>Add food</button>
               </div>
@@ -678,21 +921,6 @@ function Eq({ label, value, emphasize = false }: { label: string; value: number;
     <div>
       <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">{label}</p>
       <p className={`display ${emphasize ? "text-4xl" : "text-2xl"}`}>{value}</p>
-    </div>
-  );
-}
-
-function MacroBar({ label, value, target }: { label: string; value: number; target: number }) {
-  const pct = target > 0 ? Math.round((value / target) * 100) : 0;
-  return (
-    <div>
-      <div className="flex justify-between text-sm font-bold">
-        <span>{label}</span>
-        <span>{Math.round(value)}g / {target}g · {pct}%</span>
-      </div>
-      <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-cream">
-        <div className="h-full rounded-full bg-blush" style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
     </div>
   );
 }

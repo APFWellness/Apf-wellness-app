@@ -16,8 +16,8 @@ const coachLinks = [
 
 const clientLinks = [
   { href: "/client", label: "Today" },
-  { href: "/client/workout", label: "Workout" },
-  { href: "/client/nutrition", label: "Food" },
+  { href: "/client/workout", label: "Workouts" },
+  { href: "/client/nutrition", label: "Nutrition" },
   { href: "/client/progress", label: "Progress" },
   { href: "/client/messages", label: "Chat" },
 ];
@@ -28,7 +28,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const { me, error, signedOut, ready, setView, setClient, signOut } = useSession();
   const standaloneClient = me?.viewer.kind === "client" || me?.viewer.role === "Client";
   const clientMode = standaloneClient || pathname.startsWith("/client") || (pathname === "/store" && me?.prefs.view_mode === "client");
-  const isAdmin = me?.viewer.kind !== "client" && me?.viewer.role === "Admin";
+  const isAdmin = me?.viewer.kind !== "client" && (me?.viewer.role === "Admin" || me?.viewer.role === "Manager");
   const links = clientMode ? clientLinks : coachLinks.filter((link) => link.href !== "/coach/access" || isAdmin);
   const publicAuth = pathname === "/login" || pathname === "/setup";
 

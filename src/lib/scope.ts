@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "./db";
+import { sql, sqlOne } from "./db";
 
 type Row = Record<string, unknown>;
 
@@ -219,14 +219,26 @@ async function cloneProductionToPreview(): Promise<void> {
     const next = randomUUID();
     clientMap.set(String(row.id), next);
     await sql(
-      `insert into clients (id, scope, name, email, coach_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id, can_edit_own_macros, macro_variance_mode, macro_variance_value, sodium_limit_mg, sugar_limit_g, saturated_fat_limit_g, cholesterol_limit_mg, potassium_goal_mg, calcium_goal_mg, iron_goal_mg, vitamin_d_goal_mcg)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
+      `insert into clients (id, scope, name, email, coach_id, assigned_trainer_id, membership, program_id, status, calorie_target, protein_target, carb_target, fat_target, notes, start_date, current_week, water_target_oz, nutrition_notes, steps_goal, body_fat_goal, trainerize_id, can_edit_own_macros, macro_variance_mode, macro_variance_value, sodium_limit_mg, sugar_limit_g, saturated_fat_limit_g, cholesterol_limit_mg, potassium_goal_mg, calcium_goal_mg, iron_goal_mg, vitamin_d_goal_mcg)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)`,
       [
         next,
         "preview",
         row.name,
         row.email,
         row.coach_id ? coachMap.get(String(row.coach_id)) ?? null : null,
+        row.assigned_trainer_id
+          ? (
+              await sqlOne<{ id: string }>(
+                `select preview.id
+                 from trainer_accounts production
+                 join trainer_accounts preview
+                   on preview.scope = 'preview' and lower(preview.email) = lower(production.email)
+                 where production.id = $1`,
+                [row.assigned_trainer_id],
+              )
+            )?.id ?? null
+          : null,
         row.membership,
         row.program_id ? programMap.get(String(row.program_id)) ?? null : null,
         row.status,
@@ -397,12 +409,23 @@ async function cloneProductionToPreview(): Promise<void> {
   for (const row of habits) {
     const next = randomUUID();
     habitMap.set(String(row.id), next);
-    await sql("insert into habits (id, client_id, name, sort_order) values ($1,$2,$3,$4)", [
-      next,
-      clientMap.get(String(row.client_id)),
-      row.name,
-      row.sort_order,
-    ]);
+    await sql(
+      `insert into habits (id, client_id, name, sort_order, notes, target, starts_on, ends_on, repeat_mode, weekdays, interval_days)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        next,
+        clientMap.get(String(row.client_id)),
+        row.name,
+        row.sort_order,
+        row.notes ?? "",
+        row.target ?? "",
+        row.starts_on ?? null,
+        row.ends_on ?? null,
+        row.repeat_mode ?? null,
+        row.weekdays ?? null,
+        row.interval_days ?? null,
+      ],
+    );
   }
   const habitLogs = await sql<Row>(
     `select * from habit_logs where client_id = any($1::uuid[])`,
@@ -442,9 +465,38 @@ async function cloneProductionToPreview(): Promise<void> {
     "serving_qty",
     "serving_unit",
     "servings",
+    "logged_amount",
+    "logged_unit",
+    "serving_grams",
+    "serving_ml",
     "food_id",
   ]);
   await copySimple("water_logs", clientIds, clientMap, ["logged_on", "ounces"]);
+  await copySimple("client_cardio_sessions", clientIds, clientMap, [
+    "series_id",
+    "scheduled_on",
+    "activity",
+    "duration_min",
+    "distance_mi",
+    "notes",
+    "actual_duration_min",
+    "actual_distance_mi",
+    "completed",
+    "created_at",
+  ]);
+  const skips = await sql<Row>(
+    `select * from client_workout_skips where client_id = any($1::uuid[])`,
+    [clientIds],
+  );
+  for (const row of skips) {
+    const workoutId = workoutMap.get(String(row.workout_id));
+    const clientId = clientMap.get(String(row.client_id));
+    if (!workoutId || !clientId) continue;
+    await sql(
+      `insert into client_workout_skips (id, client_id, workout_id, skipped_on) values ($1,$2,$3,$4)`,
+      [randomUUID(), clientId, workoutId, row.skipped_on],
+    );
+  }
   await copySimple("nutrition_day_notes", clientIds, clientMap, ["logged_on", "body", "updated_at"]);
   await copySimple("client_day_targets", clientIds, clientMap, [
     "weekday",

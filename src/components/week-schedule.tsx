@@ -1,15 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 
-type ScheduledWorkout = { id: string; name: string; moved_from?: string };
-type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[] };
+type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string };
+type CardioItem = {
+  id: string;
+  activity: string;
+  duration_min: number;
+  distance_mi: number | null;
+  notes: string;
+  completed: boolean;
+  actual_duration_min: number | null;
+  actual_distance_mi: number | null;
+};
+type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[]; cardio?: CardioItem[] };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export function WeekSchedule({ clientId }: { clientId: string }) {
+export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: string; canLogCardio?: boolean }) {
   const [start, setStart] = useState(startOfWeek(studioToday()));
   const [days, setDays] = useState<ScheduleDay[]>([]);
   const [moving, setMoving] = useState<{ workout: ScheduledWorkout; from: string } | null>(null);
@@ -75,7 +86,10 @@ export function WeekSchedule({ clientId }: { clientId: string }) {
                     event.dataTransfer.setData("text/from-date", day.date);
                   }}
                 >
-                  <p className="text-sm font-bold">{workout.name}</p>
+                  <Link className="text-sm font-bold" href={`/client/workout?workoutId=${workout.id}&clientId=${clientId}`}>
+                    {workout.name}
+                  </Link>
+                  {workout.status === "completed" && <p className="text-xs font-bold text-[#2f6f4e]">Done</p>}
                   <button
                     className="mt-1 text-xs font-bold text-muted"
                     type="button"
@@ -88,7 +102,23 @@ export function WeekSchedule({ clientId }: { clientId: string }) {
                   </button>
                 </div>
               ))}
-              {day.workouts.length === 0 && <p className="text-xs text-muted">Rest</p>}
+              {(day.cardio ?? []).map((item) => (
+                <div key={item.id} className="rounded-xl bg-[#e7f1ea] p-2">
+                  <p className="text-sm font-bold">{item.activity}</p>
+                  <p className="text-xs text-muted">
+                    {Math.round(item.duration_min)} min{item.distance_mi ? ` · ${item.distance_mi} mi` : ""}
+                    {item.completed ? " · Done" : ""}
+                  </p>
+                  {item.notes && <p className="text-xs text-muted">{item.notes}</p>}
+                  {canLogCardio && (
+                    <CardioLog
+                      item={item}
+                      onSaved={() => void load()}
+                    />
+                  )}
+                </div>
+              ))}
+              {day.workouts.length === 0 && (day.cardio ?? []).length === 0 && <p className="text-xs text-muted">Rest</p>}
             </div>
           </div>
         ))}
@@ -118,5 +148,33 @@ export function WeekSchedule({ clientId }: { clientId: string }) {
       )}
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
     </section>
+  );
+}
+
+function CardioLog({ item, onSaved }: { item: CardioItem; onSaved: () => void }) {
+  const [minutes, setMinutes] = useState(String(item.actual_duration_min ?? item.duration_min));
+  const [distance, setDistance] = useState(item.actual_distance_mi == null ? (item.distance_mi == null ? "" : String(item.distance_mi)) : String(item.actual_distance_mi));
+
+  return (
+    <div className="mt-2 space-y-1">
+      <input className="field" inputMode="decimal" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Actual minutes" />
+      <input className="field" inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)} aria-label="Actual miles" placeholder="Miles" />
+      <button
+        className="btn btn-primary w-full"
+        type="button"
+        onClick={() =>
+          void api(`/api/cardio/${item.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              actual_duration_min: Number(minutes),
+              actual_distance_mi: distance === "" ? null : Number(distance),
+              completed: !item.completed,
+            }),
+          }).then(onSaved)
+        }
+      >
+        {item.completed ? "Mark not done" : "Done"}
+      </button>
+    </div>
   );
 }

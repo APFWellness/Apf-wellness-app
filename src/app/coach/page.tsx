@@ -8,6 +8,8 @@ type RosterClient = {
   id: string;
   name: string;
   coach_name: string;
+  assigned_trainer_id?: string | null;
+  assigned_trainer_name?: string | null;
   program_name: string | null;
   phase_name: string | null;
   membership: string;
@@ -22,32 +24,36 @@ type RosterClient = {
 export default function CoachRosterPage() {
   const [roster, setRoster] = useState<RosterClient[]>([]);
   const [pendingMacros, setPendingMacros] = useState<{ id: string; client_id: string; client_name: string; request_type: string }[]>([]);
-  const [coaches, setCoaches] = useState<{ id: string; name: string }[]>([]);
+  const [trainers, setTrainers] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [manager, setManager] = useState(false);
+  const [trainerFilter, setTrainerFilter] = useState("all");
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", coach_id: "", membership: "coaching" });
+  const [form, setForm] = useState({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
 
-  async function load() {
+  async function load(filter = trainerFilter) {
+    const query = filter && filter !== "all" ? `?trainer=${encodeURIComponent(filter)}` : "";
     const data = await api<{
       roster: RosterClient[];
-      coaches: { id: string; name: string }[];
+      trainers?: { id: string; name: string; role: string }[];
+      manager?: boolean;
       pending_macros?: { id: string; client_id: string; client_name: string; request_type: string }[];
-    }>("/api/dashboard");
+    }>(`/api/dashboard${query}`);
     setRoster(data.roster);
     setPendingMacros(data.pending_macros ?? []);
-    setCoaches(data.coaches);
-    setForm((current) => ({ ...current, coach_id: current.coach_id || data.coaches[0]?.id || "" }));
+    setTrainers(data.trainers ?? []);
+    setManager(Boolean(data.manager));
   }
 
   useEffect(() => {
-    void load().catch((err: Error) => setError(err.message));
-  }, []);
+    void load(trainerFilter).catch((err: Error) => setError(err.message));
+  }, [trainerFilter]);
 
   async function addClient(event: React.FormEvent) {
     event.preventDefault();
     await api("/api/clients", { method: "POST", body: JSON.stringify(form) });
     setOpen(false);
-    setForm({ name: "", email: "", coach_id: coaches[0]?.id || "", membership: "coaching" });
+    setForm({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
     await load();
   }
 
@@ -63,6 +69,18 @@ export default function CoachRosterPage() {
         </button>
       </div>
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+      {manager && (
+        <label className="grid gap-1 text-sm font-bold">
+          Filter by Trainer
+          <select className="field" value={trainerFilter} onChange={(e) => setTrainerFilter(e.target.value)}>
+            <option value="all">All Clients</option>
+            <option value="unassigned">Unassigned</option>
+            {trainers.map((trainer) => (
+              <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {pendingMacros.length > 0 && (
         <section className="card space-y-2 p-4">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#9a5b12]">Macro requests</p>
@@ -77,9 +95,10 @@ export default function CoachRosterPage() {
         <form className="card grid gap-3 p-4" onSubmit={(event) => void addClient(event)}>
           <input className="field" placeholder="Client name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <input className="field" placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          <select className="field" value={form.coach_id} onChange={(e) => setForm({ ...form, coach_id: e.target.value })}>
-            {coaches.map((coach) => (
-              <option key={coach.id} value={coach.id}>{coach.name}</option>
+          <select className="field" value={form.assigned_trainer_id} onChange={(e) => setForm({ ...form, assigned_trainer_id: e.target.value })}>
+            <option value="">Unassigned (All Trainers)</option>
+            {trainers.map((trainer) => (
+              <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
             ))}
           </select>
           <select className="field" value={form.membership} onChange={(e) => setForm({ ...form, membership: e.target.value })}>
@@ -96,7 +115,7 @@ export default function CoachRosterPage() {
               <div>
                 <h2 className="display text-2xl">{client.name}</h2>
                 <p className="text-sm text-muted">
-                  {client.coach_name ?? "No trainer assigned"} · {client.membership === "premade" ? "Premade program" : "Coaching client"}
+                  {client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {client.membership === "premade" ? "Premade program" : "Coaching client"}
                 </p>
               </div>
               <span className={`chip ${client.compliance === "On track" ? "bg-[#e5f3ea] text-[#2f6f4e]" : client.compliance === "At risk" ? "bg-[#f8e4e4] text-[#9b2c2c]" : "bg-[#f8ecd9] text-[#9a5b12]"}`}>

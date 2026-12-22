@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
+import { formatRest, playRestChime, RestTimer } from "@/components/rest-timer";
 import { api } from "@/lib/api";
+import { formatStudioDate } from "@/lib/dates";
 import { groupLabel, groupedRuns } from "@/lib/supersets";
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type Move = {
   id: string;
@@ -27,50 +33,172 @@ type SessionPayload = {
   logs: Log[];
   previousLogs: Log[];
 };
+type PhaseWorkout = {
+  id: string;
+  name: string;
+  focus: string;
+  weekday: number;
+  exercise_count: number;
+  session_status: string | null;
+};
+type WorkoutListPayload = {
+  program_name: string | null;
+  week_number: number;
+  phase: { id: string; name: string; starts_on: string | null; ends_on: string | null; note: string } | null;
+  workouts: PhaseWorkout[];
+};
 
-export default function WorkoutPlayerPage() {
+export default function WorkoutPage() {
+  return (
+    <Suspense fallback={<p>Loading workouts…</p>}>
+      <WorkoutScreen />
+    </Suspense>
+  );
+}
+
+function WorkoutScreen() {
+  const search = useSearchParams();
+  const workoutId = search.get("workoutId");
+  if (!workoutId) return <WorkoutList />;
+  return <WorkoutPlayer workoutId={workoutId} clientId={search.get("clientId")} />;
+}
+
+function WorkoutList() {
+  const { me } = useSession();
+  const [data, setData] = useState<WorkoutListPayload | null>(null);
+  const [error, setError] = useState("");
+  const clientId = me?.prefs.active_client_id;
+
+  useEffect(() => {
+    if (!clientId) return;
+    void api<WorkoutListPayload>(`/api/client-workouts?clientId=${clientId}`)
+      .then(setData)
+      .catch((err: Error) => setError(err.message));
+  }, [clientId]);
+
+  if (error) return <p className="card p-5">{error}</p>;
+  if (!data) return <p>Loading workouts…</p>;
+
+  const phaseDates = [data.phase?.starts_on, data.phase?.ends_on]
+    .filter(Boolean)
+    .map((day) => formatStudioDate(day, "long"))
+    .join(" – ");
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Current phase</p>
+        <h1 className="display text-4xl">{data.phase?.name ?? "Workouts"}</h1>
+        <p className="text-sm text-muted">
+          {data.program_name ?? "No program assigned"}
+          {phaseDates ? ` · ${phaseDates}` : ""}
+          {` · Week ${data.week_number}`}
+        </p>
+        {data.phase?.note ? <p className="mt-1 text-sm text-muted">{data.phase.note}</p> : null}
+      </div>
+      {data.workouts.length === 0 && <p className="card p-5">No workouts are in this phase yet.</p>}
+      <div className="space-y-3">
+        {data.workouts.map((workout) => (
+          <article key={workout.id} className="card space-y-3 p-4">
+            <div>
+              <h2 className="display text-3xl">{workout.name}</h2>
+              <p className="text-sm text-muted">
+                {WEEKDAYS[(workout.weekday || 1) - 1]} · {workout.exercise_count} exercise{workout.exercise_count === 1 ? "" : "s"}
+              </p>
+              {workout.focus ? <p className="mt-1 text-sm">{workout.focus}</p> : null}
+            </div>
+            <Link
+              className="btn btn-blush w-full"
+              href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}`}
+            >
+              {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Open Workout" : "Start Workout"}
+            </Link>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WorkoutPlayer({ workoutId, clientId }: { workoutId: string; clientId: string | null }) {
   const { me } = useSession();
   const trainerPreview = me?.viewer.kind !== "client";
+  const activeClientId = clientId || me?.prefs.active_client_id || "";
   const [payload, setPayload] = useState<SessionPayload | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [restLeft, setRestLeft] = useState(0);
-  const [restFor, setRestFor] = useState<string | null>(null);
+  const [restDuration, setRestDuration] = useState(60);
+  const [restLeft, setRestLeft] = useState(60);
+  const [restRunning, setRestRunning] = useState(false);
+  const [restDone, setRestDone] = useState(false);
   const [summary, setSummary] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { weight: string; reps: string }>>({});
   const [extraSets, setExtraSets] = useState<Record<string, number>>({});
-  const [empty, setEmpty] = useState(false);
+  const [error, setError] = useState("");
 
-  async function boot() {
-    if (!me?.prefs.active_client_id) return;
-    const today = await api<{ client: { id: string }; workout: { id: string } | null }>(
-      `/api/today?clientId=${me.prefs.active_client_id}`,
-    );
-    if (!today.workout) {
-      setPayload(null);
-      setEmpty(true);
-      return;
-    }
-    setEmpty(false);
-    const session = await api<SessionPayload>("/api/sessions", {
+  useEffect(() => {
+    if (!activeClientId) return;
+    setPayload(null);
+    setSummary(false);
+    setError("");
+    void api<SessionPayload>("/api/sessions", {
       method: "POST",
-      body: JSON.stringify({ client_id: today.client.id, workout_id: today.workout.id }),
-    });
-    setPayload(session);
-    if (session.session.status === "completed") setSummary(true);
+      body: JSON.stringify({ client_id: activeClientId, workout_id: workoutId }),
+    })
+      .then((session) => {
+        setPayload(session);
+        if (session.session.status === "completed") setSummary(true);
+      })
+      .catch((err: Error) => setError(err.message));
+  }, [activeClientId, workoutId]);
+
+  useEffect(() => {
+    if (!restRunning || restLeft <= 0) return;
+    const timer = setTimeout(() => {
+      setRestLeft((value) => {
+        if (value <= 1) {
+          setRestRunning(false);
+          setRestDone(true);
+          playRestChime();
+          return 0;
+        }
+        return value - 1;
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [restRunning, restLeft]);
+
+  function chooseRest(seconds: number) {
+    const next = Math.max(10, Math.min(300, Math.round(seconds)));
+    setRestDuration(next);
+    setRestLeft(next);
+    setRestRunning(false);
+    setRestDone(false);
   }
 
-  useEffect(() => {
-    void boot();
-  }, [me?.prefs.active_client_id]);
+  function startRest(seconds = restLeft || restDuration) {
+    const next = Math.max(1, Math.round(seconds));
+    setRestDuration(Math.max(10, Math.min(300, next)));
+    setRestLeft(next);
+    setRestDone(false);
+    setRestRunning(true);
+  }
 
-  useEffect(() => {
-    if (restLeft <= 0) return;
-    const timer = setTimeout(() => setRestLeft((value) => value - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [restLeft]);
+  const back = (
+    <Link className="btn btn-ghost" href="/client/workout">
+      ← Back to Workouts
+    </Link>
+  );
 
   if (!me) return <p>Loading…</p>;
-  if (empty || !payload) return <p className="card p-5">No workout is scheduled for this client today.</p>;
+  if (error) {
+    return (
+      <div className="space-y-3">
+        {back}
+        <p className="card p-5">{error}</p>
+      </div>
+    );
+  }
+  if (!payload) return <p>Loading workout…</p>;
 
   async function logSet(move: Move, setNumber: number) {
     if (!payload) return;
@@ -87,10 +215,7 @@ export default function WorkoutPlayerPage() {
       }),
     });
     setPayload(next);
-    if (move.rest_seconds > 0) {
-      setRestFor(move.id);
-      setRestLeft(move.rest_seconds);
-    }
+    if (move.rest_seconds > 0) startRest(move.rest_seconds);
   }
 
   async function finish() {
@@ -103,22 +228,40 @@ export default function WorkoutPlayerPage() {
   if (summary) {
     const completed = payload.logs.filter((log) => log.completed).length;
     return (
-      <div className="card space-y-3 p-5">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout complete</p>
-        <h1 className="display text-4xl">{payload.session.workout_name}</h1>
-        <p>{completed} sets logged.</p>
-        <button className="btn btn-primary" onClick={() => setSummary(false)}>Review sets</button>
+      <div className="space-y-3">
+        {back}
+        <div className="card space-y-3 p-5">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout complete</p>
+          <h1 className="display text-4xl">{payload.session.workout_name}</h1>
+          <p>{completed} sets logged.</p>
+          <button className="btn btn-primary" onClick={() => setSummary(false)}>Review sets</button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {back}
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout player</p>
         <h1 className="display text-3xl">{payload.session.workout_name}</h1>
         <p className="text-sm text-muted">{payload.exercises.length} exercises</p>
       </div>
+      <RestTimer
+        duration={restDuration}
+        remaining={restLeft}
+        running={restRunning}
+        done={restDone}
+        onDuration={chooseRest}
+        onStart={() => startRest(restLeft > 0 ? restLeft : restDuration)}
+        onPause={() => setRestRunning(false)}
+        onReset={() => {
+          setRestRunning(false);
+          setRestDone(false);
+          setRestLeft(restDuration);
+        }}
+      />
 
       {groupedRuns(payload.exercises).map((run, runIndex) => (
         <div key={runIndex} className={run.tag ? "space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2" : "space-y-3"}>
@@ -137,8 +280,18 @@ export default function WorkoutPlayerPage() {
                   <p className="text-sm text-muted">
                     {move.reps}
                     {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
-                    {move.rest_label ? ` · ${move.rest_label}` : move.rest_seconds ? ` · ${move.rest_seconds}s rest` : ""}
                   </p>
+                  {move.rest_seconds > 0 ? (
+                    <button
+                      className="btn btn-ghost mt-2"
+                      type="button"
+                      onClick={() => startRest(move.rest_seconds)}
+                    >
+                      Rest {move.rest_label || formatRest(move.rest_seconds)}
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-sm font-bold text-muted">No rest</p>
+                  )}
                 </div>
                 <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
                 {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
@@ -152,13 +305,6 @@ export default function WorkoutPlayerPage() {
                 </button>
                 {open && (
                   <div className="space-y-3">
-                    {restFor === move.id && restLeft > 0 && (
-                      <div className="rounded-[20px] bg-[#111111] p-4 text-center text-white">
-                        <p className="text-xs uppercase tracking-[0.16em] text-blush">Rest</p>
-                        <p className="display text-4xl text-white">{restLeft}s</p>
-                        <button className="btn btn-blush mt-3" type="button" onClick={() => setRestLeft(0)}>Skip rest</button>
-                      </div>
-                    )}
                     <p className="text-sm text-muted">
                       Previous: {previous.length ? previous.map((log) => `${log.weight ?? "—"} lb × ${log.reps ?? "—"}`).join(" · ") : "No previous session for this exercise."}
                     </p>
