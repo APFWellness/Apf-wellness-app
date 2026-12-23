@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { studioToday } from "@/lib/dates";
+import { studioToday, studioWeekday } from "@/lib/dates";
 import type { CheckInSeries } from "@/lib/check-ins";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -12,23 +12,38 @@ const DEFAULT_INSTRUCTIONS =
 export function CheckInSeriesDialog({
   clientId,
   series,
+  defaultDate,
   onClose,
   onSaved,
 }: {
   clientId: string;
   series?: CheckInSeries | null;
+  defaultDate?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const initialDate = series?.starts_on || defaultDate || studioToday();
   const [title, setTitle] = useState(series?.title || "Accountability Check-In");
   const [instructions, setInstructions] = useState(series?.instructions || DEFAULT_INSTRUCTIONS);
-  const [start, setStart] = useState(series?.starts_on || studioToday());
-  const [mode, setMode] = useState(series?.repeat_mode || "weekly");
-  const [weekdays, setWeekdays] = useState<number[]>(series?.weekdays?.length ? series.weekdays : [1]);
-  const [intervalDays, setIntervalDays] = useState(String(series?.interval_days || 2));
+  const [start, setStart] = useState(initialDate);
+  const [mode, setMode] = useState(series?.repeat_mode || "once");
+  const [weekdays, setWeekdays] = useState<number[]>(
+    series?.weekdays?.length ? series.weekdays : [studioWeekday(initialDate)],
+  );
+  const [intervalDays, setIntervalDays] = useState(String(Math.max(2, Number(series?.interval_days) || 7)));
   const [end, setEnd] = useState(series?.ends_on || "");
   const [count, setCount] = useState(series?.occurrence_count ? String(series.occurrence_count) : "");
   const [error, setError] = useState("");
+
+  function chooseDate(next: string) {
+    setStart(next);
+    if (mode === "weekly" || mode === "biweekly") setWeekdays([studioWeekday(next)]);
+  }
+
+  function chooseMode(next: string) {
+    setMode(next);
+    if (next === "weekly" || next === "biweekly") setWeekdays([studioWeekday(start)]);
+  }
 
   async function save() {
     setError("");
@@ -41,8 +56,8 @@ export function CheckInSeriesDialog({
         ends_on: end,
         occurrence_count: count,
         repeat_mode: mode,
-        weekdays,
-        interval_days: Number(intervalDays),
+        weekdays: mode === "weekly" || mode === "biweekly" ? weekdays : [],
+        interval_days: Math.max(2, Number(intervalDays) || 7),
       };
       if (series?.id) await api(`/api/check-ins/${series.id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await api("/api/check-ins", { method: "POST", body: JSON.stringify(body) });
@@ -59,18 +74,18 @@ export function CheckInSeriesDialog({
         <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea className="field min-h-24" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
         <label className="grid gap-1 text-sm font-bold">
-          Start date
-          <input className="field" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          Check-in date
+          <input className="field" type="date" value={start} onChange={(e) => chooseDate(e.target.value)} />
         </label>
         <div className="grid gap-2">
           {[
             ["once", "One-time"],
-            ["weekly", "Weekly"],
+            ["weekly", "Weekly on this day"],
             ["biweekly", "Every 2 weeks"],
             ["monthly", "Monthly"],
             ["interval", "Every N days"],
           ].map(([value, label]) => (
-            <button key={value} className={`btn ${mode === value ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setMode(value)}>
+            <button key={value} className={`btn ${mode === value ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => chooseMode(value)}>
               {label}
             </button>
           ))}
@@ -96,7 +111,7 @@ export function CheckInSeriesDialog({
         {mode === "interval" && (
           <label className="grid gap-1 text-sm font-bold">
             Every N days
-            <input className="field" type="number" min={1} value={intervalDays} onChange={(e) => setIntervalDays(e.target.value)} />
+            <input className="field" type="number" min={2} value={intervalDays} onChange={(e) => setIntervalDays(e.target.value)} />
           </label>
         )}
         <label className="grid gap-1 text-sm font-bold">

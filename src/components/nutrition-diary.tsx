@@ -522,6 +522,7 @@ export function CoachNutritionTools({
   const [trainingDays, setTrainingDays] = useState(trainingWeekdays);
   const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
   const [goalMessage, setGoalMessage] = useState("");
+  const [changeNote, setChangeNote] = useState("");
 
   function applyPreset(trainingDays: number[]) {
     const monday = days.find((row) => row.weekday === 1);
@@ -616,6 +617,15 @@ export function CoachNutritionTools({
             </div>
           ))}
         </div>
+        <label className="grid gap-1 text-sm font-bold">
+          Change note
+          <textarea
+            className="field min-h-20"
+            value={changeNote}
+            onChange={(e) => setChangeNote(e.target.value)}
+            placeholder="Why are we adjusting macros? e.g. +15g carbs for strength build"
+          />
+        </label>
         <button
           className="btn btn-primary"
           onClick={() => {
@@ -626,8 +636,11 @@ export function CoachNutritionTools({
             }
             void api("/api/day-targets", {
               method: "POST",
-              body: JSON.stringify({ client_id: clientId, days }),
-            }).then(onSaved);
+              body: JSON.stringify({ client_id: clientId, days, note: changeNote }),
+            }).then(() => {
+              setChangeNote("");
+              onSaved();
+            });
           }}
         >
           Save weekly targets

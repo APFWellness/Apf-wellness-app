@@ -7,7 +7,6 @@ import { CustomMeasurements } from "@/components/custom-measurements";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { api } from "@/lib/api";
-import { CheckInFormModal } from "@/components/check-in-form";
 import { CheckInHistory } from "@/components/check-in-history";
 
 type Photo = ProgressPhoto;
@@ -19,7 +18,6 @@ export default function ProgressPage() {
   const [caption, setCaption] = useState("");
   const [angle, setAngle] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [checkInOpen, setCheckInOpen] = useState(false);
 
   async function load() {
     if (!clientId) return;
@@ -54,16 +52,8 @@ export default function ProgressPage() {
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">Progress</h1>
-      {me?.viewer.kind === "client" && (
-        <button className="btn btn-blush w-full" type="button" onClick={() => setCheckInOpen(true)}>
-          Check-In Form
-        </button>
-      )}
       <BodyStatsPanel clientId={clientId} />
       {me?.viewer.kind === "client" && <CheckInHistory clientId={clientId} />}
-      {checkInOpen && (
-        <CheckInFormModal clientId={clientId} onClose={() => setCheckInOpen(false)} />
-      )}
       {me?.viewer.kind === "client" && <CustomMeasurements />}
       <PhotoCompare photos={photos} />
       <form className="card grid gap-2 p-4" onSubmit={(event) => void savePhoto(event)}>

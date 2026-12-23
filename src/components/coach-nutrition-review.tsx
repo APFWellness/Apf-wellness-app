@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CoachMacroControls } from "@/components/macro-controls";
+import { MacroGoalHistory } from "@/components/macro-goal-history";
 import { CoachNutritionTools, NutritionDiary } from "@/components/nutrition-diary";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, studioToday } from "@/lib/dates";
@@ -56,6 +57,7 @@ export function CoachNutritionReview({ clientId }: { clientId: string }) {
   const [selectedDay, setSelectedDay] = useState(studioToday());
   const [trends, setTrends] = useState<TrendsPayload | null>(null);
   const [error, setError] = useState("");
+  const [historyKey, setHistoryKey] = useState(0);
 
   function chartEnd(day: string, nextRange = range) {
     const today = studioToday();
@@ -100,8 +102,12 @@ export function CoachNutritionReview({ clientId }: { clientId: string }) {
             note=""
             standing=""
             trainingWeekdays={[1, 2, 4, 5]}
-            onSaved={() => void loadTrends(range, selectedDay)}
+            onSaved={() => {
+              setHistoryKey((value) => value + 1);
+              void loadTrends(range, selectedDay);
+            }}
           />
+          <MacroGoalHistory clientId={clientId} refreshKey={historyKey} />
         </div>
       )}
 

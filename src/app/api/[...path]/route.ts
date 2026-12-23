@@ -492,6 +492,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "day-targets" && !b && (method === "GET" || method === "POST")) return true;
   if (a === "macro-requests" && method === "GET") return true;
   if (a === "macro-requests" && !b && method === "POST") return true;
+  if (a === "macro-goal-history" && method === "GET") return true;
   if (a === "water") return true;
   if (a === "nutrition-notes" && method === "GET") return true;
   if (a === "stats") return true;
@@ -614,6 +615,7 @@ async function route(
   if (a === "macro-requests" && b && c === "decline" && method === "POST") return resolveMacroRequest(viewer, b, body, "declined");
   if (a === "day-targets" && b === "copy" && method === "POST") return copyDayTargets(viewer, body);
   if (a === "day-targets" && b === "preset" && method === "POST") return presetDayTargets(viewer, body);
+  if (a === "macro-goal-history" && method === "GET") return listMacroGoalHistory(viewer, url);
   if (a === "water" && method === "GET") return getWater(viewer, url);
   if (a === "water" && method === "POST") return setWater(viewer, body);
   if (a === "nutrition-notes" && method === "GET") return getNutritionNotes(viewer, url);
@@ -1074,6 +1076,13 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
       [assignedId, coachId, clientId, viewer.scope],
     );
   }
+  const macroTouched =
+    body.calorie_target !== undefined ||
+    body.protein_target !== undefined ||
+    body.carb_target !== undefined ||
+    body.fat_target !== undefined ||
+    body.sodium_limit_mg !== undefined;
+  const beforeMacros = macroTouched ? await clientMacroSnapshots(clientId) : null;
   const nextEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   if (nextEmail) {
     const taken = await sqlOne<{ id: string }>(
@@ -1158,6 +1167,26 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
     if (nextEmail) {
       await sql("update clients set email = $1 where id = $2 and scope = $3", [nextEmail, clientId, viewer.scope]);
     }
+  }
+  if (beforeMacros) {
+    if (body.calorie_target !== undefined || body.protein_target !== undefined || body.carb_target !== undefined || body.fat_target !== undefined) {
+      await sql(
+        `update client_day_targets set
+           calorie_target = coalesce($2, calorie_target),
+           protein_target = coalesce($3, protein_target),
+           carb_target = coalesce($4, carb_target),
+           fat_target = coalesce($5, fat_target)
+         where client_id = $1`,
+        [
+          clientId,
+          body.calorie_target === undefined ? null : num(body.calorie_target),
+          body.protein_target === undefined ? null : num(body.protein_target),
+          body.carb_target === undefined ? null : num(body.carb_target),
+          body.fat_target === undefined ? null : num(body.fat_target),
+        ],
+      );
+    }
+    await recordMacroGoalHistory(viewer, clientId, beforeMacros, str(body.note));
   }
   return getClient(viewer, clientId);
 }
@@ -2631,8 +2660,11 @@ function readCheckInSeriesBody(body: Record<string, unknown>) {
   const weekdays = Array.isArray(body.weekdays)
     ? body.weekdays.map((day) => Number(day)).filter((day) => day >= 1 && day <= 7)
     : [];
+  if ((repeatMode === "weekly" || repeatMode === "biweekly") && weekdays.length === 0) {
+    weekdays.push(studioWeekday(startsOn));
+  }
   if (repeatMode === "weekly" && weekdays.length === 0) return { error: badRequest("Choose at least one weekday") };
-  const intervalDays = repeatMode === "interval" ? Math.max(1, Math.round(num(body.interval_days, 2))) : null;
+  const intervalDays = repeatMode === "interval" ? Math.max(2, Math.round(num(body.interval_days, 7))) : null;
   const occurrenceCount = body.occurrence_count === undefined || body.occurrence_count === "" || body.occurrence_count === null
     ? null
     : Math.max(1, Math.round(num(body.occurrence_count, 1)));
@@ -2779,9 +2811,16 @@ async function submitCheckIn(viewer: Viewer, body: Record<string, unknown>) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledOn) || !/^\d{4}-\d{2}-\d{2}$/.test(submittedOn)) {
     return badRequest("Choose a check-in date");
   }
+  if (viewer.kind === "client" && !seriesId) return badRequest("Choose a scheduled check-in");
   if (seriesId) {
     const series = await seriesInScope(viewer, seriesId);
     if (!series || series.client_id !== clientId) return notFound("Check-in not found");
+  }
+  if (viewer.kind === "client") {
+    const due = await checkInsForDate(clientId, scheduledOn);
+    if (!due.some((item) => String(item.series_id) === seriesId)) {
+      return badRequest("No check-in is scheduled for that day");
+    }
   }
   const ratings = {
     energy: rating(body.energy),
@@ -3752,6 +3791,131 @@ async function seedDayTargets(
   }
 }
 
+const MACRO_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+type MacroSnapshot = {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  sodium: number;
+};
+
+async function clientMacroSnapshots(clientId: string) {
+  const client = await sqlOne<{
+    calorie_target: number;
+    protein_target: number;
+    carb_target: number;
+    fat_target: number;
+    sodium_limit_mg: number;
+  }>(
+    "select calorie_target, protein_target, carb_target, fat_target, sodium_limit_mg from clients where id = $1",
+    [clientId],
+  );
+  const days = await sql<{
+    weekday: number;
+    calorie_target: number;
+    protein_target: number;
+    carb_target: number;
+    fat_target: number;
+    fiber_target: number;
+  }>(
+    `select weekday, calorie_target, protein_target, carb_target, fat_target, fiber_target
+     from client_day_targets where client_id = $1 order by weekday`,
+    [clientId],
+  );
+  const sodium = Number(client?.sodium_limit_mg ?? 2300);
+  const byDay = new Map<number, MacroSnapshot>();
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const row = days.find((item) => Number(item.weekday) === weekday);
+    byDay.set(weekday, {
+      calories: Number(row?.calorie_target ?? client?.calorie_target ?? 1800),
+      protein: Number(row?.protein_target ?? client?.protein_target ?? 120),
+      carbs: Number(row?.carb_target ?? client?.carb_target ?? 160),
+      fat: Number(row?.fat_target ?? client?.fat_target ?? 55),
+      fiber: Number(row?.fiber_target ?? 25),
+      sodium,
+    });
+  }
+  return byDay;
+}
+
+function sameMacros(left: MacroSnapshot, right: MacroSnapshot) {
+  return (
+    left.calories === right.calories &&
+    left.protein === right.protein &&
+    left.carbs === right.carbs &&
+    left.fat === right.fat &&
+    left.fiber === right.fiber &&
+    left.sodium === right.sodium
+  );
+}
+
+async function recordMacroGoalHistory(
+  viewer: Viewer,
+  clientId: string,
+  before: Map<number, MacroSnapshot>,
+  note: string,
+) {
+  const after = await clientMacroSnapshots(clientId);
+  const changed: number[] = [];
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const prev = before.get(weekday);
+    const next = after.get(weekday);
+    if (prev && next && !sameMacros(prev, next)) changed.push(weekday);
+  }
+  if (!changed.length) return;
+  const first = changed[0];
+  const prev = before.get(first)!;
+  const next = after.get(first)!;
+  const dayScope = changed.length === 7 ? "All Days" : changed.map((day) => MACRO_WEEKDAYS[day - 1]).join(", ");
+  await sql(
+    `insert into macro_goal_history (
+       id, client_id, changed_by_user_id, changed_by_name, changed_by_kind, day_scope,
+       prev_calories, prev_protein, prev_carbs, prev_fat, prev_fiber, prev_sodium,
+       new_calories, new_protein, new_carbs, new_fat, new_fiber, new_sodium, note
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+    [
+      randomUUID(),
+      clientId,
+      viewer.sub,
+      viewer.kind === "client" ? `${viewer.name} (client)` : viewer.name,
+      viewer.kind,
+      dayScope,
+      prev.calories,
+      prev.protein,
+      prev.carbs,
+      prev.fat,
+      prev.fiber,
+      prev.sodium,
+      next.calories,
+      next.protein,
+      next.carbs,
+      next.fat,
+      next.fiber,
+      next.sodium,
+      note.slice(0, 1000),
+    ],
+  );
+}
+
+async function listMacroGoalHistory(viewer: Viewer, url: URL) {
+  const requested = url.searchParams.get("clientId");
+  if (viewer.kind === "client" && requested && requested !== viewer.clientId) {
+    return json({ error: "You can only view your own macro history" }, 403);
+  }
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const rows = await sql<Record<string, unknown>>(
+    `select * from macro_goal_history where client_id = $1 order by changed_at desc limit 50`,
+    [clientId],
+  );
+  return json(rows);
+}
+
 async function getDayTargets(viewer: Viewer, url: URL) {
   const clientId = await resolveClientId(viewer, url);
   if (!clientId) return badRequest("Choose a client");
@@ -3776,6 +3940,7 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     }
   }
   const days = Array.isArray(body.days) ? body.days : [];
+  const before = await clientMacroSnapshots(clientId);
   for (const raw of days) {
     if (!raw || typeof raw !== "object") continue;
     const day = raw as Record<string, unknown>;
@@ -3804,6 +3969,7 @@ async function saveDayTargets(viewer: Viewer, body: Record<string, unknown>) {
       ],
     );
   }
+  await recordMacroGoalHistory(viewer, clientId, before, str(body.note));
   return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
 }
 
@@ -3900,7 +4066,9 @@ async function resolveMacroRequest(
     }
     const targets = row.requested_targets_json;
     if (row.request_type === "targets" && targets && typeof targets === "object") {
+      const before = await clientMacroSnapshots(row.client_id);
       await applyMacroTargets(row.client_id, targets as Record<string, unknown>);
+      await recordMacroGoalHistory(viewer, row.client_id, before, str(body.note) || "Approved client macro request");
     }
   }
   return json({ ok: true });
@@ -3966,6 +4134,7 @@ async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     [clientId, fromWeekday],
   );
   if (!source) return badRequest("Choose a day to copy from");
+  const before = await clientMacroSnapshots(clientId);
   for (let weekday = 1; weekday <= 7; weekday++) {
     await sql(
       `insert into client_day_targets (id, client_id, weekday, day_type, calorie_target, protein_target, carb_target, fat_target, fiber_target)
@@ -3990,6 +4159,7 @@ async function copyDayTargets(viewer: Viewer, body: Record<string, unknown>) {
       ],
     );
   }
+  await recordMacroGoalHistory(viewer, clientId, before, str(body.note) || "Copied targets to all days");
   return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
 }
 
@@ -4002,6 +4172,7 @@ async function presetDayTargets(viewer: Viewer, body: Record<string, unknown>) {
     : [1, 2, 4, 5];
   const training = (body.training ?? {}) as Record<string, unknown>;
   const rest = (body.rest ?? {}) as Record<string, unknown>;
+  const before = await clientMacroSnapshots(clientId);
   for (let weekday = 1; weekday <= 7; weekday++) {
     const isTraining = trainingDays.includes(weekday);
     const source = isTraining ? training : rest;
@@ -4028,6 +4199,7 @@ async function presetDayTargets(viewer: Viewer, body: Record<string, unknown>) {
       ],
     );
   }
+  await recordMacroGoalHistory(viewer, clientId, before, str(body.note) || "Applied training and rest targets");
   return getDayTargets(viewer, new URL(`http://local/api/day-targets?clientId=${clientId}`));
 }
 

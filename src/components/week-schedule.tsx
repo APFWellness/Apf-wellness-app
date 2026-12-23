@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 import { CheckInFormModal } from "@/components/check-in-form";
-import type { CheckInTask } from "@/components/check-in-task";
+import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
 
 type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string };
 type CardioItem = {
@@ -169,12 +169,28 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
         </form>
       )}
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
-      {openCheckIn && (
+      {openCheckIn && canLogCardio && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setOpenCheckIn(null)}>
+          <div className="w-full max-w-lg" onClick={(event) => event.stopPropagation()}>
+            <CheckInTaskCard
+              clientId={clientId}
+              task={openCheckIn}
+              onChanged={() => {
+                void load();
+              }}
+            />
+            <button className="btn btn-ghost mt-3 w-full" type="button" onClick={() => setOpenCheckIn(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+      {openCheckIn && !canLogCardio && (
         <CheckInFormModal
           clientId={clientId}
           seriesId={openCheckIn.series_id}
           scheduledOn={openCheckIn.scheduled_on}
-          readOnly={!canLogCardio}
+          readOnly
           onClose={() => setOpenCheckIn(null)}
           onSaved={() => void load()}
         />

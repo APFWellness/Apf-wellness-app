@@ -11,7 +11,6 @@ import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { budgetFromDiary } from "@/lib/food-budget";
 import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
-import { CheckInFormModal } from "@/components/check-in-form";
 
 type TodayPayload = {
   today: string;
@@ -61,7 +60,6 @@ type TodayPayload = {
 export default function ClientTodayPage() {
   const { me } = useSession();
   const [data, setData] = useState<TodayPayload | null>(null);
-  const [checkInOpen, setCheckInOpen] = useState(false);
 
   async function load() {
     if (!me?.prefs.active_client_id) return;
@@ -131,25 +129,12 @@ export default function ClientTodayPage() {
         </div>
       </section>
 
-      <div className="flex justify-end">
-        <button className="btn btn-blush" type="button" onClick={() => setCheckInOpen(true)}>
-          Check-In Form
-        </button>
-      </div>
       {(data.check_ins ?? []).length > 0 && (
         <section className="space-y-3">
           {(data.check_ins ?? []).map((task) => (
             <CheckInTaskCard key={`${task.series_id}-${task.scheduled_on}`} clientId={data.client.id} task={task} onChanged={() => void load()} />
           ))}
         </section>
-      )}
-      {checkInOpen && (
-        <CheckInFormModal
-          clientId={data.client.id}
-          scheduledOn={data.today}
-          onClose={() => setCheckInOpen(false)}
-          onSaved={() => void load()}
-        />
       )}
 
       <WeekSchedule clientId={data.client.id} canLogCardio />

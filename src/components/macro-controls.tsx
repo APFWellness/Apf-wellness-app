@@ -40,6 +40,7 @@ export function ClientMacroPanel({
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
+  const [changeNote, setChangeNote] = useState("");
 
   useEffect(() => {
     void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
@@ -56,7 +57,8 @@ export function ClientMacroPanel({
       return;
     }
     try {
-      await api("/api/day-targets", { method: "POST", body: JSON.stringify({ client_id: clientId, days }) });
+      await api("/api/day-targets", { method: "POST", body: JSON.stringify({ client_id: clientId, days, note: changeNote }) });
+      setChangeNote("");
       setMessage("Macros saved.");
       onSaved();
     } catch (err) {
@@ -108,7 +110,15 @@ export function ClientMacroPanel({
             </div>
           ))}
           {canEdit ? (
-            <button className="btn btn-primary w-full" type="button" onClick={() => void save()}>Save my macros</button>
+            <>
+              <textarea
+                className="field min-h-20"
+                placeholder="Optional note about this macro change"
+                value={changeNote}
+                onChange={(e) => setChangeNote(e.target.value)}
+              />
+              <button className="btn btn-primary w-full" type="button" onClick={() => void save()}>Save my macros</button>
+            </>
           ) : (
             <>
               <textarea className="field min-h-20" placeholder="Note for your trainer" value={note} onChange={(e) => setNote(e.target.value)} />
