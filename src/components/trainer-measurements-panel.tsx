@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CollapsibleHistory } from "@/components/collapsible-history";
 import { api } from "@/lib/api";
 import { dateOnly, studioToday } from "@/lib/dates";
 
@@ -130,7 +131,7 @@ export function TrainerMeasurementsPanel({ clientId }: { clientId: string }) {
         </button>
       </div>
 
-      <div className="space-y-3">
+      <CollapsibleHistory title="Trainer Measurements" count={data.entries.length}>
         {data.entries.length === 0 && <p className="card p-5 text-muted">No trainer measurements recorded yet.</p>}
         {data.entries.map((entry, index) => {
           const prior = priorEntry(data.entries, index);
@@ -193,7 +194,7 @@ export function TrainerMeasurementsPanel({ clientId }: { clientId: string }) {
             </article>
           );
         })}
-      </div>
+      </CollapsibleHistory>
 
       {open && (
         <TrainerMeasurementModal

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "@/components/session";
 import { AddMeasurementModal } from "@/components/add-measurement-modal";
+import { CollapsibleHistory } from "@/components/collapsible-history";
 import { api } from "@/lib/api";
 import { addDays, dateOnly, formatStudioDate, studioToday } from "@/lib/dates";
 
@@ -139,8 +140,7 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
           <Summary label="Change" value={formatChange(change, selected.unit)} />
         </div>
         <MeasurementChart points={visible} unit={selected.unit} active={active} onActive={setActive} />
-        <div className="space-y-2">
-          <h3 className="font-bold">History</h3>
+        <CollapsibleHistory title="Body Stat History" count={visible.length}>
           {[...visible].reverse().map((point, index, rows) => {
             const previous = rows[index + 1];
             const delta = previous ? point.value - previous.value : null;
@@ -155,7 +155,7 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
             );
           })}
           {visible.length === 0 && <p className="text-sm text-muted">No entries for this measurement in the selected range.</p>}
-        </div>
+        </CollapsibleHistory>
       </section>
 
       {adding && (
