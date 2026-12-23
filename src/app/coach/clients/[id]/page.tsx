@@ -12,6 +12,7 @@ import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { ClientProfileForm } from "@/components/client-profile";
 import { CheckInHistory } from "@/components/check-in-history";
+import { TrainerMeasurementsPanel } from "@/components/trainer-measurements-panel";
 import { api } from "@/lib/api";
 
 type ClientDetail = {
@@ -176,9 +177,9 @@ export default function CoachClientPage() {
         {emailMessage && <p className="text-sm text-muted">{emailMessage}</p>}
       </form>
       <div className="flex gap-2 overflow-x-auto">
-        {["profile", "workouts", "calendar", "checkins", "food", "stats", "progress"].map((item) => (
+        {["profile", "workouts", "calendar", "checkins", "food", "stats", "trainer-measurements", "progress"].map((item) => (
           <Link key={item} href={`/coach/clients/${params.id}?tab=${item}`} className={`btn ${tab === item ? "btn-primary" : "btn-ghost"}`}>
-            {item === "profile" ? "Profile" : item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "checkins" ? "Check-Ins" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : "Progress"}
+            {item === "profile" ? "Profile" : item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "checkins" ? "Check-Ins" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : item === "trainer-measurements" ? "Trainer Measurements" : "Progress"}
           </Link>
         ))}
         <Link href={`/coach/messages?client=${params.id}`} className="btn btn-ghost">Messages</Link>
@@ -226,6 +227,7 @@ export default function CoachClientPage() {
       {tab !== "food" && tab !== "calendar" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
       {tab === "food" && <CoachNutritionReview clientId={params.id} />}
       {tab === "stats" && <BodyStatsPanel clientId={params.id} />}
+      {tab === "trainer-measurements" && <TrainerMeasurementsPanel clientId={params.id} />}
       {tab === "progress" && (
         <div className="space-y-4">
           <BodyStatsPanel clientId={params.id} />

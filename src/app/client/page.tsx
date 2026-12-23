@@ -114,10 +114,12 @@ export default function ClientTodayPage() {
                 href={
                   data.session?.status === "completed"
                     ? `/client/workout?workoutId=${data.workout.id}&sessionId=${data.session.id}&from=/client`
-                    : `/client/workout?workoutId=${data.workout.id}&from=/client`
+                    : data.session
+                      ? `/client/workout?workoutId=${data.workout.id}&start=1&from=/client`
+                      : `/client/workout?workoutId=${data.workout.id}&from=/client`
                 }
               >
-                {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Start workout"}
+                {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Open workout"}
               </Link>
               {data.session?.status === "completed" ? (
                 <Link className="btn btn-ghost w-full" href={`/client/workout?workoutId=${data.workout.id}&from=/client`}>

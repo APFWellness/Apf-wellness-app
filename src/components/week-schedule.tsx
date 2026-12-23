@@ -89,7 +89,14 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
                     event.dataTransfer.setData("text/from-date", day.date);
                   }}
                 >
-                  <Link className="block text-sm font-bold" href={`/client/workout?workoutId=${workout.id}&clientId=${clientId}&from=/client`}>
+                  <Link
+                    className="block text-sm font-bold"
+                    href={
+                      workout.status === "in_progress"
+                        ? `/client/workout?workoutId=${workout.id}&start=1&clientId=${clientId}&from=/client`
+                        : `/client/workout?workoutId=${workout.id}&clientId=${clientId}&from=/client`
+                    }
+                  >
                     {workout.name}
                     {workout.status === "completed" ? " · Edit" : ""}
                   </Link>

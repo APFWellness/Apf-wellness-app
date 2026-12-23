@@ -476,6 +476,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "prefs" && method === "POST") return true;
   if (a === "today" && method === "GET") return true;
   if (a === "client-workouts" && method === "GET") return true;
+  if (a === "workout-preview" && (method === "GET" || method === "POST")) return true;
   if (a === "schedule" && (method === "GET" || method === "POST")) return true;
   if (a === "cardio" && (method === "GET" || method === "PATCH")) return true;
   if (a === "habits" && (method === "GET" || method === "POST")) return true;
@@ -544,6 +545,9 @@ async function route(
   if (a === "programs" && b && c === "phases" && method === "POST") return addPhase(viewer, b, body);
   if (a === "programs" && b && c === "phase-days" && method === "POST") return updatePhaseDays(viewer, b, body);
   if (a === "client-workouts" && method === "GET") return getClientWorkouts(viewer, url);
+  if (a === "workout-preview" && !b && method === "GET") return getWorkoutPreview(viewer, url);
+  if (a === "workout-preview" && b === "substitute" && method === "POST") return substitutePreviewExercise(viewer, body);
+  if (a === "workout-preview" && b === "revert" && method === "POST") return revertPreviewExercise(viewer, body);
   if (a === "schedule" && !b && method === "GET") return getSchedule(viewer, url);
   if (a === "schedule" && b === "move" && method === "POST") return moveScheduledWorkout(viewer, body);
   if (a === "schedule" && b === "remove" && method === "POST") return removeScheduledItem(viewer, body);
@@ -617,6 +621,10 @@ async function route(
 
   if (a === "stats" && !b && method === "GET") return getStats(viewer, url);
   if (a === "stats" && !b && method === "POST") return addStat(viewer, body);
+  if (a === "trainer-measurements" && !b && method === "GET") return listTrainerMeasurements(viewer, url);
+  if (a === "trainer-measurements" && !b && method === "POST") return saveTrainerMeasurement(viewer, body);
+  if (a === "trainer-measurements" && b && method === "PATCH") return saveTrainerMeasurement(viewer, body, b);
+  if (a === "trainer-measurements" && b && method === "DELETE") return deleteTrainerMeasurement(viewer, b);
   if (a === "custom-measurements" && !b && method === "GET") return listCustomMeasurements(viewer, url);
   if (a === "custom-measurements" && !b && method === "POST") return addCustomMeasurement(viewer, body);
   if (a === "photos" && !b && method === "GET") return getPhotos(viewer, url);
@@ -2939,7 +2947,215 @@ async function startSession(viewer: Viewer, body: Record<string, unknown>) {
     "insert into workout_sessions (id, client_id, workout_id, status) values ($1,$2,$3,'in_progress')",
     [id, clientId, workoutId],
   );
+  await applyPreviewSubstitutions(clientId, workoutId, id);
   return getSession(viewer, id);
+}
+
+async function applyPreviewSubstitutions(clientId: string, workoutId: string, sessionId: string) {
+  const pending = await sql<Record<string, unknown>>(
+    `select * from workout_preview_substitutions where client_id = $1 and workout_id = $2`,
+    [clientId, workoutId],
+  );
+  for (const swap of pending) {
+    await sql(
+      `insert into session_exercise_substitutions (
+          id, session_id, workout_exercise_id, original_exercise_id, original_exercise_name,
+          substitute_exercise_id, substitute_exercise_name
+       ) values ($1,$2,$3,$4,$5,$6,$7)
+       on conflict (session_id, workout_exercise_id)
+       do update set
+         substitute_exercise_id = excluded.substitute_exercise_id,
+         substitute_exercise_name = excluded.substitute_exercise_name`,
+      [
+        randomUUID(),
+        sessionId,
+        swap.workout_exercise_id,
+        swap.original_exercise_id,
+        swap.original_exercise_name,
+        swap.substitute_exercise_id,
+        swap.substitute_exercise_name,
+      ],
+    );
+  }
+  if (pending.length) {
+    await sql(
+      "delete from workout_preview_substitutions where client_id = $1 and workout_id = $2",
+      [clientId, workoutId],
+    );
+  }
+}
+
+function overlaySubstitutions(
+  programmed: Record<string, unknown>[],
+  substitutions: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const byMove = new Map(substitutions.map((row) => [String(row.workout_exercise_id), row]));
+  return programmed.map((move) => {
+    const swap = byMove.get(String(move.id));
+    if (!swap) {
+      return {
+        ...move,
+        original_exercise_id: move.exercise_id,
+        original_exercise_name: move.exercise_name,
+        substituted_from_exercise_name: null,
+        substituted: false,
+      };
+    }
+    const library = Boolean(swap.substitute_exercise_id);
+    return {
+      ...move,
+      original_exercise_id: move.exercise_id,
+      original_exercise_name: swap.original_exercise_name || move.exercise_name,
+      exercise_id: swap.substitute_exercise_id ?? null,
+      exercise_name: swap.substitute_exercise_name,
+      muscle_group: library ? swap.muscle_group : move.muscle_group,
+      equipment: library ? swap.equipment : "",
+      cues: library ? swap.cues : "",
+      video_url: library ? swap.video_url : null,
+      media_id: library ? swap.media_id : null,
+      substituted_from_exercise_name: swap.original_exercise_name || move.exercise_name,
+      substituted: true,
+    };
+  });
+}
+
+async function getWorkoutPreview(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  const workoutId = url.searchParams.get("workoutId") || "";
+  if (!clientId || !workoutId) return badRequest("Choose a workout");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  if (viewer.kind === "client" && viewer.clientId !== clientId) {
+    return json({ error: "You can only preview your own workouts" }, 403);
+  }
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout) return notFound("Workout not found");
+  if (String(workout.program_id) !== String(client.program_id ?? "")) return notFound("Workout not found");
+  const programmed = await sql<Record<string, unknown>>(
+    `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+     from workout_exercises we
+     join exercises e on e.id = we.exercise_id
+     where we.workout_id = $1
+     order by we.sort_order`,
+    [workoutId],
+  );
+  const substitutions = await sql<Record<string, unknown>>(
+    `select sub.*, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+     from workout_preview_substitutions sub
+     left join exercises e on e.id = sub.substitute_exercise_id
+     where sub.client_id = $1 and sub.workout_id = $2`,
+    [clientId, workoutId],
+  );
+  const exercises = overlaySubstitutions(programmed, substitutions);
+  const lastTimes = await lastTimesForMoves(
+    clientId,
+    "00000000-0000-4000-8000-000000000000",
+    workoutId,
+    exercises.map((move) => ({
+      exercise_id: move.exercise_id ? String(move.exercise_id) : null,
+      exercise_name: String(move.exercise_name),
+    })),
+  );
+  return json({
+    workout: {
+      id: workout.id,
+      name: workout.name,
+      focus: workout.focus,
+    },
+    exercises: exercises.map((move, index) => ({ ...move, last_time: lastTimes[index] })),
+  });
+}
+
+async function requirePreviewClient(viewer: Viewer, body: Record<string, unknown>) {
+  if (viewer.kind !== "client" || !viewer.clientId) {
+    return { error: json({ error: "You can only substitute exercises in your own workouts" }, 403) };
+  }
+  const workoutId = str(body.workout_id);
+  const workoutExerciseId = str(body.workout_exercise_id);
+  if (!workoutId || !workoutExerciseId) return { error: badRequest("Choose an exercise to substitute") };
+  const client = await clientInScope(viewer, viewer.clientId);
+  if (!client) return { error: notFound("Client not found") };
+  const workout = await workoutInScope(viewer, workoutId);
+  if (!workout || String(workout.program_id) !== String(client.program_id ?? "")) {
+    return { error: notFound("Workout not found") };
+  }
+  const move = await sqlOne<{ id: string; exercise_id: string; exercise_name: string }>(
+    `select we.id, we.exercise_id, e.name as exercise_name
+     from workout_exercises we
+     join exercises e on e.id = we.exercise_id
+     where we.id = $1 and we.workout_id = $2`,
+    [workoutExerciseId, workoutId],
+  );
+  if (!move) return { error: notFound("Exercise not found in this workout") };
+  return { clientId: viewer.clientId, workoutId, workoutExerciseId, move };
+}
+
+async function substitutePreviewExercise(viewer: Viewer, body: Record<string, unknown>) {
+  const owned = await requirePreviewClient(viewer, body);
+  if ("error" in owned && owned.error) return owned.error;
+  const customName = str(body.custom_name).slice(0, 120);
+  const exerciseId = str(body.exercise_id);
+  let substituteId: string | null = null;
+  let substituteName = customName;
+  if (exerciseId) {
+    const exercise = await sqlOne<{ id: string; name: string }>(
+      "select id, name from exercises where id = $1 and scope = $2",
+      [exerciseId, viewer.scope],
+    );
+    if (!exercise) return notFound("Exercise not found");
+    substituteId = exercise.id;
+    substituteName = exercise.name;
+  }
+  if (!substituteName) return badRequest("Pick a substitute exercise or enter a custom name");
+  if (
+    substituteId === owned.move!.exercise_id ||
+    substituteName.toLowerCase() === owned.move!.exercise_name.toLowerCase()
+  ) {
+    await sql(
+      `delete from workout_preview_substitutions
+       where client_id = $1 and workout_id = $2 and workout_exercise_id = $3`,
+      [owned.clientId, owned.workoutId, owned.workoutExerciseId],
+    );
+  } else {
+    await sql(
+      `insert into workout_preview_substitutions (
+          id, client_id, workout_id, workout_exercise_id, original_exercise_id, original_exercise_name,
+          substitute_exercise_id, substitute_exercise_name
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (client_id, workout_id, workout_exercise_id)
+       do update set
+         substitute_exercise_id = excluded.substitute_exercise_id,
+         substitute_exercise_name = excluded.substitute_exercise_name`,
+      [
+        randomUUID(),
+        owned.clientId,
+        owned.workoutId,
+        owned.workoutExerciseId,
+        owned.move!.exercise_id,
+        owned.move!.exercise_name,
+        substituteId,
+        substituteName,
+      ],
+    );
+  }
+  const url = new URL("http://local/api/workout-preview");
+  url.searchParams.set("clientId", owned.clientId!);
+  url.searchParams.set("workoutId", owned.workoutId!);
+  return getWorkoutPreview(viewer, url);
+}
+
+async function revertPreviewExercise(viewer: Viewer, body: Record<string, unknown>) {
+  const owned = await requirePreviewClient(viewer, body);
+  if ("error" in owned && owned.error) return owned.error;
+  await sql(
+    `delete from workout_preview_substitutions
+     where client_id = $1 and workout_id = $2 and workout_exercise_id = $3`,
+    [owned.clientId, owned.workoutId, owned.workoutExerciseId],
+  );
+  const url = new URL("http://local/api/workout-preview");
+  url.searchParams.set("clientId", owned.clientId!);
+  url.searchParams.set("workoutId", owned.workoutId!);
+  return getWorkoutPreview(viewer, url);
 }
 
 async function getSession(viewer: Viewer, sessionId: string) {
@@ -4334,6 +4550,189 @@ async function addCustomMeasurement(viewer: Viewer, body: Record<string, unknown
     [randomUUID(), viewer.clientId, name.slice(0, 80), unit.slice(0, 24), value, str(body.logged_on) || studioToday()],
   );
   return json({ ok: true }, 201);
+}
+
+const TRAINER_MEASURE_FIELDS = [
+  "weight",
+  "body_fat_pct",
+  "chest_in",
+  "waist_in",
+  "belly_button_in",
+  "under_belly_button_in",
+  "hips_in",
+  "upper_thigh_in",
+] as const;
+
+type TrainerMeasureField = (typeof TRAINER_MEASURE_FIELDS)[number];
+type PreviousValue = { value: number; logged_on: string; source: "trainer" | "body_stats" };
+
+function trainerOnly(viewer: Viewer) {
+  if (viewer.kind !== "trainer") {
+    return json({ error: "Trainer measurements are only available to trainers" }, 403);
+  }
+  return null;
+}
+
+function computedMasses(weight: number | null, bodyFat: number | null) {
+  if (weight == null || bodyFat == null) return { lean_mass: null, fat_mass: null };
+  const fat = Math.round(weight * (bodyFat / 100) * 10) / 10;
+  const lean = Math.round((weight - fat) * 10) / 10;
+  return { lean_mass: lean, fat_mass: fat };
+}
+
+function serializeTrainerMeasurement(row: Record<string, unknown>) {
+  return {
+    ...row,
+    logged_on: dateOnly(row.logged_on),
+    weight: optionalNum(row.weight),
+    body_fat_pct: optionalNum(row.body_fat_pct),
+    lean_mass: optionalNum(row.lean_mass),
+    fat_mass: optionalNum(row.fat_mass),
+    chest_in: optionalNum(row.chest_in),
+    waist_in: optionalNum(row.waist_in),
+    belly_button_in: optionalNum(row.belly_button_in),
+    under_belly_button_in: optionalNum(row.under_belly_button_in),
+    hips_in: optionalNum(row.hips_in),
+    upper_thigh_in: optionalNum(row.upper_thigh_in),
+  };
+}
+
+async function previousTrainerValues(clientId: string, excludeId?: string) {
+  const trainerRows = await sql<Record<string, unknown>>(
+    `select * from trainer_measurements
+     where client_id = $1 and ($2::uuid is null or id <> $2::uuid)
+     order by logged_on desc, created_at desc`,
+    [clientId, excludeId || null],
+  );
+  const bodyRows = await sql<Record<string, unknown>>(
+    `select * from body_stats where client_id = $1 order by logged_on desc, id desc`,
+    [clientId],
+  );
+  const previous: Partial<Record<TrainerMeasureField, PreviousValue>> = {};
+  for (const field of TRAINER_MEASURE_FIELDS) {
+    const trainerHit = trainerRows.find((row) => optionalNum(row[field]) != null);
+    if (trainerHit) {
+      previous[field] = {
+        value: optionalNum(trainerHit[field]) as number,
+        logged_on: dateOnly(trainerHit.logged_on),
+        source: "trainer",
+      };
+      continue;
+    }
+    const bodyHit = bodyRows.find((row) => optionalNum(row[field]) != null);
+    if (bodyHit) {
+      previous[field] = {
+        value: optionalNum(bodyHit[field]) as number,
+        logged_on: dateOnly(bodyHit.logged_on),
+        source: "body_stats",
+      };
+    }
+  }
+  return previous;
+}
+
+async function listTrainerMeasurements(viewer: Viewer, url: URL) {
+  const denied = trainerOnly(viewer);
+  if (denied) return denied;
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const excludeId = url.searchParams.get("excludeId") || undefined;
+  const rows = await sql<Record<string, unknown>>(
+    `select * from trainer_measurements
+     where client_id = $1
+     order by logged_on desc, created_at desc`,
+    [clientId],
+  );
+  return json({
+    entries: rows.map(serializeTrainerMeasurement),
+    previous: await previousTrainerValues(clientId, excludeId),
+  });
+}
+
+async function saveTrainerMeasurement(viewer: Viewer, body: Record<string, unknown>, id?: string) {
+  const denied = trainerOnly(viewer);
+  if (denied) return denied;
+  const existing = id
+    ? await sqlOne<Record<string, unknown>>(
+        `select tm.* from trainer_measurements tm
+         join clients c on c.id = tm.client_id
+         where tm.id = $1 and c.scope = $2`,
+        [id, viewer.scope],
+      )
+    : null;
+  if (id && !existing) return notFound("Trainer measurement not found");
+  const clientId = existing ? String(existing.client_id) : str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const day = str(body.logged_on) || (existing ? dateOnly(existing.logged_on) : studioToday());
+  const weight = optionalNum(body.weight);
+  const bodyFat = optionalNum(body.body_fat_pct);
+  const masses = computedMasses(weight, bodyFat);
+  const method = str(body.body_fat_method).slice(0, 40);
+  const values = [
+    day,
+    weight,
+    bodyFat,
+    method,
+    masses.lean_mass,
+    masses.fat_mass,
+    optionalNum(body.chest_in),
+    optionalNum(body.waist_in),
+    optionalNum(body.belly_button_in),
+    optionalNum(body.under_belly_button_in),
+    optionalNum(body.hips_in),
+    optionalNum(body.upper_thigh_in),
+    str(body.notes).slice(0, 2000),
+  ];
+  if (existing) {
+    await sql(
+      `update trainer_measurements set
+         logged_on = $2::date,
+         weight = $3,
+         body_fat_pct = $4,
+         body_fat_method = $5,
+         lean_mass = $6,
+         fat_mass = $7,
+         chest_in = $8,
+         waist_in = $9,
+         belly_button_in = $10,
+         under_belly_button_in = $11,
+         hips_in = $12,
+         upper_thigh_in = $13,
+         notes = $14,
+         updated_at = now()
+       where id = $1`,
+      [id, ...values],
+    );
+    return json({ ok: true, id });
+  }
+  const nextId = randomUUID();
+  await sql(
+    `insert into trainer_measurements (
+       id, client_id, trainer_id, recorded_by_name, logged_on, weight, body_fat_pct, body_fat_method,
+       lean_mass, fat_mass, chest_in, waist_in, belly_button_in, under_belly_button_in, hips_in, upper_thigh_in, notes
+     ) values ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    [nextId, clientId, viewer.sub, viewer.name, ...values],
+  );
+  return json({ ok: true, id: nextId }, 201);
+}
+
+async function deleteTrainerMeasurement(viewer: Viewer, id: string) {
+  const denied = trainerOnly(viewer);
+  if (denied) return denied;
+  const existing = await sqlOne<{ id: string; client_id: string }>(
+    `select tm.id, tm.client_id from trainer_measurements tm
+     join clients c on c.id = tm.client_id
+     where tm.id = $1 and c.scope = $2`,
+    [id, viewer.scope],
+  );
+  if (!existing) return notFound("Trainer measurement not found");
+  const client = await clientInScope(viewer, existing.client_id);
+  if (!client) return notFound("Client not found");
+  await sql("delete from trainer_measurements where id = $1", [id]);
+  return json({ ok: true });
 }
 
 async function getStats(viewer: Viewer, url: URL) {
