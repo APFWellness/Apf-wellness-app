@@ -16,6 +16,7 @@ import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login
 import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
 import { normalizeRestTimerSound } from "@/lib/rest-sounds";
+import { parseSetPlan, resizeSetPlan, setPlanIsVaried } from "@/lib/set-plan";
 import {
   CLIENT_COOKIE,
   clearSessionCookie,
@@ -1505,8 +1506,8 @@ async function cloneProgramForClient(viewer: Viewer, sourceId: string, clientNam
     );
     for (const move of moves) {
       await sql(
-        `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label, set_plan)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
         [
           randomUUID(),
           workoutMap.get(String(move.workout_id)),
@@ -1522,6 +1523,7 @@ async function cloneProgramForClient(viewer: Viewer, sourceId: string, clientNam
           move.group_tag ?? null,
           move.sets_label ?? "",
           move.rest_label ?? "",
+          JSON.stringify(parseSetPlan(move.set_plan)),
         ],
       );
     }
@@ -1655,28 +1657,53 @@ async function updateWorkoutExercise(viewer: Viewer, id: string, body: Record<st
   );
   if (!row) return notFound("Workout exercise not found");
   const finisher = typeof body.is_finisher === "boolean" ? body.is_finisher : Boolean(row.is_finisher);
+  const nextSets = body.sets === undefined ? num(row.sets, 3) : Math.max(1, num(body.sets, 3));
+  let nextReps = str(body.reps) || String(row.reps ?? "10");
+  let nextRest = finisher ? 0 : body.rest_seconds === undefined ? num(row.rest_seconds, 90) : num(body.rest_seconds);
+  let plan = body.set_plan === undefined ? parseSetPlan(row.set_plan) : parseSetPlan(body.set_plan);
+  if (plan.length) {
+    plan = resizeSetPlan(plan, nextSets, nextReps, nextRest);
+    if (body.set_plan === undefined && (body.reps !== undefined || body.rest_seconds !== undefined)) {
+      plan = plan.map((item) => ({
+        reps: body.reps !== undefined ? nextReps : item.reps,
+        rest_seconds: body.rest_seconds !== undefined ? nextRest : item.rest_seconds,
+      }));
+    }
+  }
+  if (!plan.length || !setPlanIsVaried({ sets: nextSets, reps: nextReps, rest_seconds: nextRest, set_plan: plan })) {
+    if (plan.length) {
+      nextReps = plan[0].reps;
+      nextRest = finisher ? 0 : plan[0].rest_seconds;
+    }
+    plan = [];
+  } else {
+    nextReps = plan[0].reps;
+    nextRest = finisher ? 0 : plan[0].rest_seconds;
+  }
   await sql(
     `update workout_exercises set
-       sets = coalesce($1, sets),
-       reps = coalesce(nullif($2, ''), reps),
+       sets = $1,
+       reps = $2,
        target_load = coalesce($3, target_load),
        target_rpe = coalesce($4, target_rpe),
        rest_seconds = $5,
        is_finisher = $6,
        notes = coalesce($7, notes),
        sort_order = coalesce($8, sort_order),
-       group_tag = $9
-     where id = $10`,
+       group_tag = $9,
+       set_plan = $10::jsonb
+     where id = $11`,
     [
-      body.sets === undefined ? null : num(body.sets),
-      str(body.reps),
+      nextSets,
+      nextReps,
       typeof body.target_load === "string" ? body.target_load : null,
       typeof body.target_rpe === "string" ? body.target_rpe : null,
-      finisher ? 0 : body.rest_seconds === undefined ? num(row.rest_seconds, 90) : num(body.rest_seconds),
+      nextRest,
       finisher,
       typeof body.notes === "string" ? body.notes : null,
       body.sort_order === undefined ? null : num(body.sort_order),
       body.group_tag === undefined ? (row.group_tag ?? null) : str(body.group_tag) || null,
+      JSON.stringify(plan),
       id,
     ],
   );
@@ -2191,8 +2218,8 @@ async function addPhase(viewer: Viewer, programId: string, body: Record<string, 
       );
       for (const move of moves) {
         await sql(
-          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, set_plan)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
           [
             randomUUID(),
             workoutId,
@@ -2206,6 +2233,7 @@ async function addPhase(viewer: Viewer, programId: string, body: Record<string, 
             move.rest_seconds,
             move.notes,
             move.group_tag,
+            JSON.stringify(parseSetPlan(move.set_plan)),
           ],
         );
       }
@@ -2283,8 +2311,8 @@ async function addLoadedPhase(viewer: Viewer, programId: string, body: Record<st
       );
       for (const move of moves) {
         await sql(
-          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label, set_plan)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
           [
             randomUUID(),
             workoutId,
@@ -2300,6 +2328,7 @@ async function addLoadedPhase(viewer: Viewer, programId: string, body: Record<st
             move.group_tag ?? null,
             move.sets_label ?? "",
             move.rest_label ?? "",
+            JSON.stringify(parseSetPlan(move.set_plan)),
           ],
         );
       }

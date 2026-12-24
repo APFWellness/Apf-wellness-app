@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql, sqlOne } from "./db";
+import { parseSetPlan } from "./set-plan";
 
 type Row = Record<string, unknown>;
 
@@ -349,8 +350,8 @@ async function cloneProductionToPreview(): Promise<void> {
         const next = randomUUID();
         workoutExerciseMap.set(String(row.id), next);
         await sql(
-          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          `insert into workout_exercises (id, workout_id, exercise_id, sort_order, is_finisher, sets, reps, target_load, target_rpe, rest_seconds, notes, group_tag, sets_label, rest_label, set_plan)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
           [
             next,
             workoutMap.get(String(row.workout_id)),
@@ -366,6 +367,7 @@ async function cloneProductionToPreview(): Promise<void> {
             row.group_tag ?? null,
             row.sets_label ?? "",
             row.rest_label ?? "",
+            JSON.stringify(parseSetPlan(row.set_plan)),
           ],
         );
       }

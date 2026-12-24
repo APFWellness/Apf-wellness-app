@@ -11,6 +11,7 @@ import { SubstituteExerciseModal, SubstituteScopeDialog } from "@/components/sub
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
+import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
 import { releaseScreenWakeLock, requestScreenWakeLock } from "@/lib/wake-lock";
 
@@ -40,6 +41,7 @@ type Move = {
   rest_seconds: number;
   rest_label?: string;
   sets_label?: string;
+  set_plan?: { reps: string; rest_seconds: number }[] | string | null;
   group_tag: string | null;
   is_finisher?: boolean;
   last_time?: LastTime | null;
@@ -347,7 +349,7 @@ function WorkoutPreview({
                     </div>
                   ) : null}
                   <p className="text-sm text-muted">
-                    {move.reps}
+                    {repsSummary(move)}
                     {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
                   </p>
                   <p className="mt-1 text-sm font-bold">
@@ -670,7 +672,7 @@ function WorkoutPlayer({
             <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[7.5rem_72px_1fr_1fr] sm:items-center">
               <span>
                 <span className="block font-bold">Set {setNumber}</span>
-                <span className="block text-xs font-bold text-muted">{move.reps}</span>
+                <span className="block text-xs font-bold text-muted">{prescribedSet(move, setNumber).reps}</span>
               </span>
               <span className="text-xs font-bold text-muted">Last {prior ? formatLastSet(prior) : "—"}</span>
               <input
@@ -744,7 +746,7 @@ function WorkoutPlayer({
                   </div>
                 ) : null}
                 <p className="text-sm text-muted">
-                  {move.reps}
+                  {repsSummary(move)}
                   {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
                 </p>
                 <p className="mt-1 text-sm font-bold">
@@ -767,7 +769,12 @@ function WorkoutPlayer({
                 {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
                   <div key={setNumber} className="space-y-2">
                     {renderSet(move, setNumber)}
-                    {restButton(move, `After set ${setNumber}`)}
+                    {restButton(
+                      move,
+                      `After set ${setNumber}`,
+                      prescribedSet(move, setNumber).rest_seconds,
+                      setPlanIsVaried(move) ? `${prescribedSet(move, setNumber).rest_seconds} sec` : move.rest_label,
+                    )}
                   </div>
                 ))}
                 <button
@@ -784,7 +791,7 @@ function WorkoutPlayer({
 
         const roundCount = Math.max(...run.items.map(setCountFor), 0);
         const lastMove = run.items[run.items.length - 1];
-        const roundRest = groupRestSeconds(run.tag, lastMove.rest_seconds);
+        const roundRestFor = (round: number) => groupRestSeconds(run.tag, prescribedSet(lastMove, round).rest_seconds);
         return (
           <div key={runIndex} className="space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2">
             <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p>
@@ -812,7 +819,12 @@ function WorkoutPlayer({
             })}
             {Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => (
               <div key={round}>
-                {restButton(lastMove, `After round ${round}`, roundRest, lastMove.rest_label || (roundRest ? `${roundRest} sec` : undefined))}
+                {restButton(
+                  lastMove,
+                  `After round ${round}`,
+                  roundRestFor(round),
+                  lastMove.rest_label || (roundRestFor(round) ? `${roundRestFor(round)} sec` : undefined),
+                )}
               </div>
             ))}
           </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { parseSetPlan, resizeSetPlan, setPlanIsVaried, type SetPlanItem } from "@/lib/set-plan";
 import { groupLabel, groupedRuns } from "@/lib/supersets";
 
 type Exercise = { id: string; name: string };
@@ -17,6 +18,7 @@ type Move = {
   rest_seconds: number;
   rest_label?: string;
   sets_label?: string;
+  set_plan?: SetPlanItem[] | string | null;
   is_finisher: boolean;
   group_tag: string | null;
   sort_order: number;
@@ -66,6 +68,112 @@ function swap<T>(items: T[], from: number, to: number) {
   const [moved] = next.splice(from, 1);
   next.splice(to, 0, moved);
   return next;
+}
+
+function MoveTargets({ move, onSave }: { move: Move; onSave: (move: Move) => Promise<void> }) {
+  const varied = setPlanIsVaried(move);
+  const [bySet, setBySet] = useState(varied);
+  const [plan, setPlan] = useState<SetPlanItem[]>(() =>
+    resizeSetPlan(parseSetPlan(move.set_plan), move.sets, move.reps, move.rest_seconds),
+  );
+
+  useEffect(() => {
+    setBySet(setPlanIsVaried(move));
+    setPlan(resizeSetPlan(parseSetPlan(move.set_plan), move.sets, move.reps, move.rest_seconds));
+  }, [move]);
+
+  async function saveShared(patch: Partial<Move>) {
+    await onSave({ ...move, ...patch, set_plan: [] });
+  }
+
+  async function savePlan(next: SetPlanItem[]) {
+    setPlan(next);
+    await onSave({
+      ...move,
+      sets: next.length,
+      reps: next[0]?.reps ?? move.reps,
+      rest_seconds: next[0]?.rest_seconds ?? move.rest_seconds,
+      set_plan: next,
+    });
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <input
+          className="field"
+          type="number"
+          defaultValue={move.sets}
+          aria-label="Sets"
+          onBlur={(e) => {
+            const sets = Math.max(1, Number(e.target.value) || 1);
+            if (bySet) void savePlan(resizeSetPlan(plan, sets, move.reps, move.rest_seconds));
+            else void saveShared({ sets });
+          }}
+        />
+        {!bySet ? (
+          <>
+            <input className="field" defaultValue={move.reps} aria-label="Reps or time" onBlur={(e) => void saveShared({ reps: e.target.value })} />
+            <input className="field" type="number" defaultValue={move.rest_seconds} aria-label="Rest seconds" onBlur={(e) => void saveShared({ rest_seconds: Number(e.target.value) })} />
+          </>
+        ) : (
+          <p className="self-center text-xs text-muted sm:col-span-2">Reps and rest are set for each set below.</p>
+        )}
+        <p className="self-center text-xs text-muted">
+          {move.sets_label ? `${move.sets_label} · ` : ""}
+          {bySet ? plan.map((item) => item.reps).join(" / ") : move.reps}
+          {move.rest_label && !bySet ? ` · ${move.rest_label}` : move.rest_seconds ? ` · ${bySet ? "rest by set" : `${move.rest_seconds}s rest`}` : " · rest not listed"}
+        </p>
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
+        <input
+          type="checkbox"
+          checked={bySet}
+          onChange={(event) => {
+            const checked = event.target.checked;
+            setBySet(checked);
+            if (checked) {
+              const next = resizeSetPlan(parseSetPlan(move.set_plan), move.sets, move.reps, move.rest_seconds);
+              setPlan(next);
+            } else {
+              void saveShared({ reps: plan[0]?.reps ?? move.reps, rest_seconds: plan[0]?.rest_seconds ?? move.rest_seconds });
+            }
+          }}
+        />
+        Set reps and rest by set
+      </label>
+      {bySet ? (
+        <div className="space-y-2">
+          {plan.map((item, index) => (
+            <div key={`${move.id}-set-${index + 1}`} className="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-2">
+              <p className="text-sm font-bold">Set {index + 1}</p>
+              <input
+                className="field"
+                defaultValue={item.reps}
+                aria-label={`${move.exercise_name} set ${index + 1} reps`}
+                onBlur={(e) => {
+                  const next = plan.map((row, rowIndex) => (rowIndex === index ? { ...row, reps: e.target.value.trim() || row.reps } : row));
+                  void savePlan(next);
+                }}
+              />
+              <input
+                className="field"
+                type="number"
+                defaultValue={item.rest_seconds}
+                aria-label={`${move.exercise_name} set ${index + 1} rest seconds`}
+                onBlur={(e) => {
+                  const next = plan.map((row, rowIndex) =>
+                    rowIndex === index ? { ...row, rest_seconds: Math.max(0, Number(e.target.value) || 0) } : row,
+                  );
+                  void savePlan(next);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export default function ProgramBuilderPage() {
@@ -140,6 +248,7 @@ export default function ProgramBuilderPage() {
         target_rpe: move.target_rpe,
         rest_seconds: move.rest_seconds,
         is_finisher: move.is_finisher,
+        set_plan: move.set_plan ?? [],
       }),
     });
     await load();
@@ -520,16 +629,7 @@ export default function ProgramBuilderPage() {
                         Delete
                       </button>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      <input className="field" type="number" defaultValue={move.sets} aria-label="Sets" onBlur={(e) => void saveMove({ ...move, sets: Number(e.target.value) })} />
-                      <input className="field" defaultValue={move.reps} aria-label="Reps or time" onBlur={(e) => void saveMove({ ...move, reps: e.target.value })} />
-                      <input className="field" type="number" defaultValue={move.rest_seconds} aria-label="Rest seconds" onBlur={(e) => void saveMove({ ...move, rest_seconds: Number(e.target.value) })} />
-                      <p className="self-center text-xs text-muted">
-                        {move.sets_label ? `${move.sets_label} · ` : ""}
-                        {move.reps}
-                        {move.rest_label ? ` · ${move.rest_label}` : move.rest_seconds ? ` · ${move.rest_seconds}s rest` : " · rest not listed"}
-                      </p>
-                    </div>
+                    <MoveTargets move={move} onSave={saveMove} />
                   </div>
                 ))}
               </div>
