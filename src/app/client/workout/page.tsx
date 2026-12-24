@@ -7,7 +7,7 @@ import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { formatRest, RestTimer } from "@/components/rest-timer";
 import { useRestSession } from "@/components/rest-session";
-import { SubstituteExerciseModal } from "@/components/substitute-exercise-modal";
+import { SubstituteExerciseModal, SubstituteScopeDialog } from "@/components/substitute-exercise-modal";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
@@ -30,6 +30,7 @@ type Move = {
   original_exercise_name?: string;
   substituted_from_exercise_name?: string | null;
   substituted?: boolean;
+  substitution_scope?: "today" | "program" | null;
   muscle_group?: string;
   cues: string;
   video_url: string | null;
@@ -232,10 +233,13 @@ function WorkoutPreview({
   const returnTo = backTo.href;
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
-  const canSubstitute = me?.viewer.kind === "client";
+  const canSubstitute = me?.viewer.kind === "client" || me?.viewer.kind === "trainer";
   const [preview, setPreview] = useState<{ workout: { id: string; name: string; focus: string }; exercises: Move[] } | null>(null);
   const [error, setError] = useState("");
   const [substituteMove, setSubstituteMove] = useState<Move | null>(null);
+  const [pendingChoice, setPendingChoice] = useState<{ exercise_id?: string; custom_name?: string; name?: string } | null>(null);
+  const [scopeBusy, setScopeBusy] = useState(false);
+  const [scopeError, setScopeError] = useState("");
 
   useEffect(() => {
     if (!activeClientId) return;
@@ -254,21 +258,36 @@ function WorkoutPreview({
     </Link>
   );
 
-  async function substitute(choice: { exercise_id?: string; custom_name?: string }) {
-    if (!substituteMove) return;
-    const next = await api<{ workout: { id: string; name: string; focus: string }; exercises: Move[] }>(
-      "/api/workout-preview/substitute",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          workout_id: workoutId,
-          workout_exercise_id: substituteMove.id,
-          ...choice,
-        }),
-      },
-    );
-    setPreview(next);
-    setSubstituteMove(null);
+  async function substitute(choice: { exercise_id?: string; custom_name?: string; name?: string }) {
+    setPendingChoice(choice);
+  }
+
+  async function confirmSubstitute(scope: "today" | "program") {
+    if (!substituteMove || !pendingChoice) return;
+    setScopeBusy(true);
+    setScopeError("");
+    try {
+      const next = await api<{ workout: { id: string; name: string; focus: string }; exercises: Move[] }>(
+        "/api/workout-preview/substitute",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            workout_id: workoutId,
+            workout_exercise_id: substituteMove.id,
+            client_id: activeClientId,
+            scope,
+            ...pendingChoice,
+          }),
+        },
+      );
+      setPreview(next);
+      setSubstituteMove(null);
+      setPendingChoice(null);
+    } catch (err) {
+      setScopeError(err instanceof Error ? err.message : "Could not substitute that exercise");
+    } finally {
+      setScopeBusy(false);
+    }
   }
 
   async function revert(move: Move) {
@@ -276,7 +295,7 @@ function WorkoutPreview({
       "/api/workout-preview/revert",
       {
         method: "POST",
-        body: JSON.stringify({ workout_id: workoutId, workout_exercise_id: move.id }),
+        body: JSON.stringify({ workout_id: workoutId, workout_exercise_id: move.id, client_id: activeClientId }),
       },
     );
     setPreview(next);
@@ -319,6 +338,7 @@ function WorkoutPreview({
                   {move.substituted_from_exercise_name ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
+                      {move.substitution_scope === "program" ? <span className="chip bg-white">Rest of program</span> : null}
                       {canSubstitute ? (
                         <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
                           Revert
@@ -342,7 +362,7 @@ function WorkoutPreview({
           ))}
         </div>
       ))}
-      {substituteMove && (
+      {substituteMove && !pendingChoice && (
         <SubstituteExerciseModal
           currentName={substituteMove.exercise_name}
           muscleGroup={substituteMove.muscle_group ?? ""}
@@ -353,10 +373,29 @@ function WorkoutPreview({
             substituteMove.substituted_from_exercise_name ||
             substituteMove.exercise_name
           }
+          clientId={activeClientId}
           onClose={() => setSubstituteMove(null)}
           onPick={substitute}
         />
       )}
+      {substituteMove && pendingChoice ? (
+        <SubstituteScopeDialog
+          originalName={
+            substituteMove.original_exercise_name ||
+            substituteMove.substituted_from_exercise_name ||
+            substituteMove.exercise_name
+          }
+          substituteName={pendingChoice.name || pendingChoice.custom_name || "the selected move"}
+          busy={scopeBusy}
+          error={scopeError}
+          onChoose={(scope) => void confirmSubstitute(scope)}
+          onCancel={() => {
+            setPendingChoice(null);
+            setScopeError("");
+            setSubstituteMove(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -395,7 +434,10 @@ function WorkoutPlayer({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const saveTimers = useRef<Record<string, number>>({});
   const notesTimer = useRef<number | null>(null);
-  const canSubstitute = me?.viewer.kind === "client";
+  const canSubstitute = me?.viewer.kind === "client" || me?.viewer.kind === "trainer";
+  const [pendingChoice, setPendingChoice] = useState<{ exercise_id?: string; custom_name?: string; name?: string } | null>(null);
+  const [scopeBusy, setScopeBusy] = useState(false);
+  const [scopeError, setScopeError] = useState("");
 
   useEffect(() => {
     if (!activeClientId) return;
@@ -537,14 +579,27 @@ function WorkoutPlayer({
     router.push(returnTo);
   }
 
-  async function substitute(choice: { exercise_id?: string; custom_name?: string }) {
-    if (!payload || !substituteMove) return;
-    const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/substitute`, {
-      method: "POST",
-      body: JSON.stringify({ workout_exercise_id: substituteMove.id, ...choice }),
-    });
-    setPayload(next);
-    setSubstituteMove(null);
+  async function substitute(choice: { exercise_id?: string; custom_name?: string; name?: string }) {
+    setPendingChoice(choice);
+  }
+
+  async function confirmSubstitute(scope: "today" | "program") {
+    if (!payload || !substituteMove || !pendingChoice) return;
+    setScopeBusy(true);
+    setScopeError("");
+    try {
+      const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/substitute`, {
+        method: "POST",
+        body: JSON.stringify({ workout_exercise_id: substituteMove.id, scope, ...pendingChoice }),
+      });
+      setPayload(next);
+      setSubstituteMove(null);
+      setPendingChoice(null);
+    } catch (err) {
+      setScopeError(err instanceof Error ? err.message : "Could not substitute that exercise");
+    } finally {
+      setScopeBusy(false);
+    }
   }
 
   async function revert(move: Move) {
@@ -680,6 +735,7 @@ function WorkoutPlayer({
                 {move.substituted_from_exercise_name ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
+                    {move.substitution_scope === "program" ? <span className="chip bg-white">Rest of program</span> : null}
                     {canSubstitute ? (
                       <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
                         Revert
@@ -790,7 +846,7 @@ function WorkoutPlayer({
           Discard Workout
         </button>
       ) : null}
-      {substituteMove && (
+      {substituteMove && !pendingChoice && (
         <SubstituteExerciseModal
           currentName={substituteMove.exercise_name}
           muscleGroup={substituteMove.muscle_group ?? ""}
@@ -801,10 +857,29 @@ function WorkoutPlayer({
             substituteMove.substituted_from_exercise_name ||
             substituteMove.exercise_name
           }
+          clientId={activeClientId}
           onClose={() => setSubstituteMove(null)}
           onPick={substitute}
         />
       )}
+      {substituteMove && pendingChoice ? (
+        <SubstituteScopeDialog
+          originalName={
+            substituteMove.original_exercise_name ||
+            substituteMove.substituted_from_exercise_name ||
+            substituteMove.exercise_name
+          }
+          substituteName={pendingChoice.name || pendingChoice.custom_name || "the selected move"}
+          busy={scopeBusy}
+          error={scopeError}
+          onChoose={(scope) => void confirmSubstitute(scope)}
+          onCancel={() => {
+            setPendingChoice(null);
+            setScopeError("");
+            setSubstituteMove(null);
+          }}
+        />
+      ) : null}
       {confirmDiscard && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
           <div className="card w-full max-w-md space-y-3 p-4">

@@ -23,6 +23,7 @@ export function SubstituteExerciseModal({
   currentExerciseId,
   originalExerciseId,
   originalExerciseName,
+  clientId,
   onClose,
   onPick,
 }: {
@@ -31,8 +32,9 @@ export function SubstituteExerciseModal({
   currentExerciseId: string | null;
   originalExerciseId: string | null;
   originalExerciseName: string;
+  clientId?: string | null;
   onClose: () => void;
-  onPick: (choice: { exercise_id?: string; custom_name?: string }) => Promise<void>;
+  onPick: (choice: { exercise_id?: string; custom_name?: string; name?: string }) => Promise<void>;
 }) {
   const [suggested, setSuggested] = useState<LibraryExercise[]>([]);
   const [recent, setRecent] = useState<LibraryExercise[]>([]);
@@ -54,6 +56,7 @@ export function SubstituteExerciseModal({
     const params = new URLSearchParams();
     if (originalExerciseId) params.set("original_exercise_id", originalExerciseId);
     if (originalExerciseName) params.set("original_exercise_name", originalExerciseName);
+    if (clientId) params.set("client_id", clientId);
     void api<LibraryExercise[]>(`/api/exercise-substitutes?${params.toString()}`)
       .then((rows) =>
         setRecent(
@@ -67,7 +70,7 @@ export function SubstituteExerciseModal({
         ),
       )
       .catch((err: Error) => setError(err.message));
-  }, [originalExerciseId, originalExerciseName, currentExerciseId, currentName]);
+  }, [originalExerciseId, originalExerciseName, currentExerciseId, currentName, clientId]);
 
   useEffect(() => {
     const muscle = muscleGroup.split("·")[0]?.trim() || muscleGroup;
@@ -106,7 +109,7 @@ export function SubstituteExerciseModal({
     [suggested, recentIds, recentNames],
   );
 
-  async function choose(choice: { exercise_id?: string; custom_name?: string }) {
+  async function choose(choice: { exercise_id?: string; custom_name?: string; name?: string }) {
     setBusy(true);
     setError("");
     try {
@@ -124,7 +127,7 @@ export function SubstituteExerciseModal({
         type="button"
         disabled={busy}
         onClick={() =>
-          void choose(exercise.id ? { exercise_id: exercise.id } : { custom_name: exercise.name })
+          void choose(exercise.id ? { exercise_id: exercise.id, name: exercise.name } : { custom_name: exercise.name, name: exercise.name })
         }
       >
         <span>
@@ -211,11 +214,60 @@ export function SubstituteExerciseModal({
             className="btn btn-primary w-full"
             type="button"
             disabled={busy || !customName.trim()}
-            onClick={() => void choose({ custom_name: customName.trim() })}
+            onClick={() => void choose({ custom_name: customName.trim(), name: customName.trim() })}
           >
             Use custom exercise
           </button>
         </section>
+      </div>
+    </div>
+  );
+}
+
+export function SubstituteScopeDialog({
+  originalName,
+  substituteName,
+  busy,
+  error,
+  onChoose,
+  onCancel,
+}: {
+  originalName: string;
+  substituteName: string;
+  busy: boolean;
+  error: string;
+  onChoose: (scope: "today" | "program") => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onCancel}>
+      <div
+        className="card w-full max-w-lg space-y-4 p-5"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-labelledby="substitute-scope-title"
+      >
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Substitution</p>
+          <h2 id="substitute-scope-title" className="display text-3xl">Where should this change apply?</h2>
+          <p className="mt-2 text-sm text-muted">
+            Use {substituteName} instead of {originalName}.
+          </p>
+        </div>
+        {error ? <p className="text-sm font-bold text-[#9b2c2c]">{error}</p> : null}
+        <button className="btn btn-primary w-full" type="button" disabled={busy} onClick={() => onChoose("today")}>
+          Today only
+        </button>
+        <p className="-mt-2 text-center text-xs text-muted">Change it in this workout only.</p>
+        <button className="btn btn-blush w-full" type="button" disabled={busy} onClick={() => onChoose("program")}>
+          Rest of their program
+        </button>
+        <p className="-mt-2 text-center text-xs text-muted">
+          Use it in this workout and later times this move appears in this client&apos;s program.
+        </p>
+        <button className="btn btn-ghost w-full" type="button" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
       </div>
     </div>
   );

@@ -2425,9 +2425,10 @@ async function recordSubstitutePick(
 }
 
 async function listRecentSubstitutes(viewer: Viewer, url: URL) {
-  if (viewer.kind !== "client" || !viewer.clientId) {
-    return json({ error: "You can only see your own recent substitutes" }, 403);
-  }
+  const clientId = viewer.kind === "client" ? viewer.clientId : str(url.searchParams.get("client_id"));
+  if (!clientId) return json({ error: "Choose a client to see recent substitutes" }, 403);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
   const originalId = str(url.searchParams.get("original_exercise_id"));
   const originalName = str(url.searchParams.get("original_exercise_name"));
   if (!originalId && !originalName) return badRequest("Choose the original exercise");
@@ -2483,7 +2484,7 @@ async function listRecentSubstitutes(viewer: Viewer, url: URL) {
      left join exercises e on e.id = picks.substitute_exercise_id
      order by picks.created_at desc
      limit 40`,
-    [viewer.clientId, viewer.scope, uuidOk ? originalId : "", originalName],
+    [clientId, viewer.scope, uuidOk ? originalId : "", originalName],
   );
   const seen = new Set<string>();
   const recent: Record<string, unknown>[] = [];
@@ -3158,12 +3159,13 @@ async function applyPreviewSubstitutions(clientId: string, workoutId: string, se
     await sql(
       `insert into session_exercise_substitutions (
           id, session_id, workout_exercise_id, original_exercise_id, original_exercise_name,
-          substitute_exercise_id, substitute_exercise_name
-       ) values ($1,$2,$3,$4,$5,$6,$7)
+          substitute_exercise_id, substitute_exercise_name, scope
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8)
        on conflict (session_id, workout_exercise_id)
        do update set
          substitute_exercise_id = excluded.substitute_exercise_id,
-         substitute_exercise_name = excluded.substitute_exercise_name`,
+         substitute_exercise_name = excluded.substitute_exercise_name,
+         scope = excluded.scope`,
       [
         randomUUID(),
         sessionId,
@@ -3172,6 +3174,7 @@ async function applyPreviewSubstitutions(clientId: string, workoutId: string, se
         swap.original_exercise_name,
         swap.substitute_exercise_id,
         swap.substitute_exercise_name,
+        swap.scope === "program" ? "program" : "today",
       ],
     );
   }
@@ -3181,15 +3184,35 @@ async function applyPreviewSubstitutions(clientId: string, workoutId: string, se
       [clientId, workoutId],
     );
   }
+  await applyProgramSubstitutionsToSession(clientId, workoutId, sessionId);
 }
 
-function overlaySubstitutions(
+async function loadProgramSubstitutions(clientId: string) {
+  return sql<Record<string, unknown>>(
+    `select sub.*, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
+     from client_program_substitutions sub
+     left join exercises e on e.id = sub.substitute_exercise_id
+     where sub.client_id = $1
+     order by sub.created_at desc`,
+    [clientId],
+  );
+}
+
+function programSwapForMove(move: Record<string, unknown>, swaps: Record<string, unknown>[]) {
+  const exerciseId = move.exercise_id ? String(move.exercise_id) : "";
+  const name = String(move.exercise_name ?? "").toLowerCase();
+  return swaps.find((swap) => {
+    if (exerciseId && swap.original_exercise_id && String(swap.original_exercise_id) === exerciseId) return true;
+    return String(swap.original_exercise_name ?? "").toLowerCase() === name;
+  });
+}
+
+function overlayProgramSubstitutions(
   programmed: Record<string, unknown>[],
   substitutions: Record<string, unknown>[],
 ): Record<string, unknown>[] {
-  const byMove = new Map(substitutions.map((row) => [String(row.workout_exercise_id), row]));
   return programmed.map((move) => {
-    const swap = byMove.get(String(move.id));
+    const swap = programSwapForMove(move, substitutions);
     if (!swap) {
       return {
         ...move,
@@ -3197,6 +3220,7 @@ function overlaySubstitutions(
         original_exercise_name: move.exercise_name,
         substituted_from_exercise_name: null,
         substituted: false,
+        substitution_scope: null,
       };
     }
     const library = Boolean(swap.substitute_exercise_id);
@@ -3213,6 +3237,153 @@ function overlaySubstitutions(
       media_id: library ? swap.media_id : null,
       substituted_from_exercise_name: swap.original_exercise_name || move.exercise_name,
       substituted: true,
+      substitution_scope: "program",
+    };
+  });
+}
+
+async function applyProgramSubstitutionsToSession(clientId: string, workoutId: string, sessionId: string) {
+  const swaps = await loadProgramSubstitutions(clientId);
+  if (!swaps.length) return;
+  const moves = await sql<Record<string, unknown>>(
+    `select we.id, we.exercise_id, e.name as exercise_name
+     from workout_exercises we
+     join exercises e on e.id = we.exercise_id
+     where we.workout_id = $1`,
+    [workoutId],
+  );
+  const existing = await sql<{ workout_exercise_id: string; scope: string }>(
+    "select workout_exercise_id, scope from session_exercise_substitutions where session_id = $1",
+    [sessionId],
+  );
+  const todayTaken = new Set(
+    existing.filter((row) => row.scope !== "program").map((row) => String(row.workout_exercise_id)),
+  );
+  for (const move of moves) {
+    if (todayTaken.has(String(move.id))) continue;
+    const swap = programSwapForMove(move, swaps);
+    if (!swap) continue;
+    await sql(
+      `insert into session_exercise_substitutions (
+          id, session_id, workout_exercise_id, original_exercise_id, original_exercise_name,
+          substitute_exercise_id, substitute_exercise_name, scope
+       ) values ($1,$2,$3,$4,$5,$6,$7,'program')
+       on conflict (session_id, workout_exercise_id)
+       do update set
+         substitute_exercise_id = excluded.substitute_exercise_id,
+         substitute_exercise_name = excluded.substitute_exercise_name,
+         scope = 'program'
+       where session_exercise_substitutions.scope = 'program'`,
+      [
+        randomUUID(),
+        sessionId,
+        move.id,
+        move.exercise_id,
+        move.exercise_name,
+        swap.substitute_exercise_id,
+        swap.substitute_exercise_name,
+      ],
+    );
+  }
+}
+
+async function saveProgramSubstitution(
+  clientId: string,
+  originalExerciseId: string | null,
+  originalExerciseName: string,
+  substituteId: string | null,
+  substituteName: string,
+) {
+  await sql(
+    `delete from client_program_substitutions
+     where client_id = $1
+       and (
+         ($2::uuid is not null and original_exercise_id = $2)
+         or lower(original_exercise_name) = lower($3)
+       )`,
+    [clientId, originalExerciseId, originalExerciseName],
+  );
+  await sql(
+    `insert into client_program_substitutions (
+        id, client_id, original_exercise_id, original_exercise_name,
+        substitute_exercise_id, substitute_exercise_name
+     ) values ($1,$2,$3,$4,$5,$6)`,
+    [randomUUID(), clientId, originalExerciseId, originalExerciseName, substituteId, substituteName],
+  );
+  const openSessions = await sql<{ id: string; workout_id: string }>(
+    `select id, workout_id from workout_sessions
+     where client_id = $1 and status = 'in_progress'`,
+    [clientId],
+  );
+  for (const session of openSessions) {
+    await applyProgramSubstitutionsToSession(clientId, session.workout_id, session.id);
+  }
+}
+
+async function clearProgramSubstitution(clientId: string, originalExerciseId: string | null, originalExerciseName: string) {
+  await sql(
+    `delete from client_program_substitutions
+     where client_id = $1
+       and (
+         ($2::uuid is not null and original_exercise_id = $2)
+         or lower(original_exercise_name) = lower($3)
+       )`,
+    [clientId, originalExerciseId, originalExerciseName],
+  );
+  await sql(
+    `delete from workout_preview_substitutions
+     where client_id = $1 and scope = 'program'
+       and (
+         ($2::uuid is not null and original_exercise_id = $2)
+         or lower(original_exercise_name) = lower($3)
+       )`,
+    [clientId, originalExerciseId, originalExerciseName],
+  );
+  await sql(
+    `delete from session_exercise_substitutions
+     where scope = 'program'
+       and session_id in (select id from workout_sessions where client_id = $1 and status = 'in_progress')
+       and (
+         ($2::uuid is not null and original_exercise_id = $2)
+         or lower(original_exercise_name) = lower($3)
+       )`,
+    [clientId, originalExerciseId, originalExerciseName],
+  );
+}
+
+function overlaySubstitutions(
+  programmed: Record<string, unknown>[],
+  substitutions: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const byMove = new Map(substitutions.map((row) => [String(row.workout_exercise_id), row]));
+  return programmed.map((move) => {
+    const swap = byMove.get(String(move.id));
+    if (!swap) {
+      return {
+        ...move,
+        original_exercise_id: move.original_exercise_id ?? move.exercise_id,
+        original_exercise_name: move.original_exercise_name || move.exercise_name,
+        substituted_from_exercise_name: move.substituted_from_exercise_name ?? null,
+        substituted: Boolean(move.substituted),
+        substitution_scope: move.substitution_scope ?? null,
+      };
+    }
+    const library = Boolean(swap.substitute_exercise_id);
+    const fromName = String(move.exercise_name || swap.original_exercise_name || "");
+    return {
+      ...move,
+      original_exercise_id: move.original_exercise_id ?? move.exercise_id,
+      original_exercise_name: move.original_exercise_name || swap.original_exercise_name || move.exercise_name,
+      exercise_id: swap.substitute_exercise_id ?? null,
+      exercise_name: swap.substitute_exercise_name,
+      muscle_group: library ? swap.muscle_group : move.muscle_group,
+      equipment: library ? swap.equipment : "",
+      cues: library ? swap.cues : "",
+      video_url: library ? swap.video_url : null,
+      media_id: library ? swap.media_id : null,
+      substituted_from_exercise_name: fromName,
+      substituted: true,
+      substitution_scope: swap.scope === "program" ? "program" : "today",
     };
   });
 }
@@ -3244,7 +3415,10 @@ async function getWorkoutPreview(viewer: Viewer, url: URL) {
      where sub.client_id = $1 and sub.workout_id = $2`,
     [clientId, workoutId],
   );
-  const exercises = overlaySubstitutions(programmed, substitutions);
+  const exercises = overlaySubstitutions(
+    overlayProgramSubstitutions(programmed, await loadProgramSubstitutions(clientId)),
+    substitutions,
+  );
   const lastTimes = await lastTimesForMoves(
     clientId,
     "00000000-0000-4000-8000-000000000000",
@@ -3265,13 +3439,14 @@ async function getWorkoutPreview(viewer: Viewer, url: URL) {
 }
 
 async function requirePreviewClient(viewer: Viewer, body: Record<string, unknown>) {
-  if (viewer.kind !== "client" || !viewer.clientId) {
-    return { error: json({ error: "You can only substitute exercises in your own workouts" }, 403) };
+  const clientId = viewer.kind === "client" ? viewer.clientId : str(body.client_id);
+  if (!clientId) {
+    return { error: json({ error: "Choose a client workout to substitute" }, 403) };
   }
   const workoutId = str(body.workout_id);
   const workoutExerciseId = str(body.workout_exercise_id);
   if (!workoutId || !workoutExerciseId) return { error: badRequest("Choose an exercise to substitute") };
-  const client = await clientInScope(viewer, viewer.clientId);
+  const client = await clientInScope(viewer, clientId);
   if (!client) return { error: notFound("Client not found") };
   const workout = await workoutInScope(viewer, workoutId);
   if (!workout || String(workout.program_id) !== String(client.program_id ?? "")) {
@@ -3285,7 +3460,7 @@ async function requirePreviewClient(viewer: Viewer, body: Record<string, unknown
     [workoutExerciseId, workoutId],
   );
   if (!move) return { error: notFound("Exercise not found in this workout") };
-  return { clientId: viewer.clientId, workoutId, workoutExerciseId, move };
+  return { clientId, workoutId, workoutExerciseId, move };
 }
 
 async function substitutePreviewExercise(viewer: Viewer, body: Record<string, unknown>) {
@@ -3305,6 +3480,7 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
     substituteName = exercise.name;
   }
   if (!substituteName) return badRequest("Pick a substitute exercise or enter a custom name");
+  const scope = str(body.scope) === "program" ? "program" : "today";
   if (
     substituteId === owned.move!.exercise_id ||
     substituteName.toLowerCase() === owned.move!.exercise_name.toLowerCase()
@@ -3318,12 +3494,13 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
     await sql(
       `insert into workout_preview_substitutions (
           id, client_id, workout_id, workout_exercise_id, original_exercise_id, original_exercise_name,
-          substitute_exercise_id, substitute_exercise_name
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8)
+          substitute_exercise_id, substitute_exercise_name, scope
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (client_id, workout_id, workout_exercise_id)
        do update set
          substitute_exercise_id = excluded.substitute_exercise_id,
          substitute_exercise_name = excluded.substitute_exercise_name,
+         scope = excluded.scope,
          created_at = now()`,
       [
         randomUUID(),
@@ -3334,6 +3511,7 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
         owned.move!.exercise_name,
         substituteId,
         substituteName,
+        scope,
       ],
     );
     await recordSubstitutePick(
@@ -3343,6 +3521,15 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
       substituteId,
       substituteName,
     );
+    if (scope === "program") {
+      await saveProgramSubstitution(
+        owned.clientId!,
+        owned.move!.exercise_id,
+        owned.move!.exercise_name,
+        substituteId,
+        substituteName,
+      );
+    }
   }
   const url = new URL("http://local/api/workout-preview");
   url.searchParams.set("clientId", owned.clientId!);
@@ -3353,11 +3540,30 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
 async function revertPreviewExercise(viewer: Viewer, body: Record<string, unknown>) {
   const owned = await requirePreviewClient(viewer, body);
   if ("error" in owned && owned.error) return owned.error;
+  const previewSwap = await sqlOne<{ scope: string; original_exercise_id: string | null; original_exercise_name: string }>(
+    `select scope, original_exercise_id, original_exercise_name
+     from workout_preview_substitutions
+     where client_id = $1 and workout_id = $2 and workout_exercise_id = $3`,
+    [owned.clientId, owned.workoutId, owned.workoutExerciseId],
+  );
   await sql(
     `delete from workout_preview_substitutions
      where client_id = $1 and workout_id = $2 and workout_exercise_id = $3`,
     [owned.clientId, owned.workoutId, owned.workoutExerciseId],
   );
+  const programSwap = previewSwap?.scope === "program" || !previewSwap
+    ? programSwapForMove(
+        { exercise_id: owned.move!.exercise_id, exercise_name: owned.move!.exercise_name },
+        await loadProgramSubstitutions(owned.clientId!),
+      )
+    : null;
+  if (previewSwap?.scope === "program" || (!previewSwap && programSwap)) {
+    await clearProgramSubstitution(
+      owned.clientId!,
+      owned.move!.exercise_id,
+      owned.move!.exercise_name,
+    );
+  }
   const url = new URL("http://local/api/workout-preview");
   url.searchParams.set("clientId", owned.clientId!);
   url.searchParams.set("workoutId", owned.workoutId!);
@@ -3378,6 +3584,9 @@ async function getSession(viewer: Viewer, sessionId: string) {
     return json({ error: "You can only open your own workout logs" }, 403);
   }
   if (viewer.kind === "trainer") await clientInScope(viewer, String(session.client_id));
+  if (String(session.status) === "in_progress") {
+    await applyProgramSubstitutionsToSession(String(session.client_id), String(session.workout_id), sessionId);
+  }
   const programmed = await sql<Record<string, unknown>>(
     `select we.*, e.name as exercise_name, e.muscle_group, e.equipment, e.cues, e.video_url, e.media_id
      from workout_exercises we
@@ -3393,34 +3602,7 @@ async function getSession(viewer: Viewer, sessionId: string) {
      where sub.session_id = $1`,
     [sessionId],
   );
-  const byMove = new Map(substitutions.map((row) => [String(row.workout_exercise_id), row]));
-  const exercises: Record<string, unknown>[] = programmed.map((move) => {
-    const swap = byMove.get(String(move.id));
-    if (!swap) {
-      return {
-        ...move,
-        original_exercise_id: move.exercise_id,
-        original_exercise_name: move.exercise_name,
-        substituted_from_exercise_name: null,
-        substituted: false,
-      };
-    }
-    const library = Boolean(swap.substitute_exercise_id);
-    return {
-      ...move,
-      original_exercise_id: move.exercise_id,
-      original_exercise_name: swap.original_exercise_name || move.exercise_name,
-      exercise_id: swap.substitute_exercise_id ?? null,
-      exercise_name: swap.substitute_exercise_name,
-      muscle_group: library ? swap.muscle_group : move.muscle_group,
-      equipment: library ? swap.equipment : "",
-      cues: library ? swap.cues : "",
-      video_url: library ? swap.video_url : null,
-      media_id: library ? swap.media_id : null,
-      substituted_from_exercise_name: swap.original_exercise_name || move.exercise_name,
-      substituted: true,
-    };
-  });
+  const exercises = overlaySubstitutions(programmed, substitutions);
   const logs = await sql(
     "select * from set_logs where session_id = $1 order by set_number",
     [sessionId],
@@ -3487,9 +3669,10 @@ async function withSessionSubstitutions(sessions: Record<string, unknown>[]) {
 async function requireOwnSession(viewer: Viewer, sessionId: string) {
   const session = await sessionInScope(viewer, sessionId);
   if (!session) return { error: notFound("Session not found") };
-  if (viewer.kind !== "client" || viewer.clientId !== session.client_id) {
+  if (viewer.kind === "client" && viewer.clientId !== session.client_id) {
     return { error: json({ error: "You can only substitute exercises in your own workout sessions" }, 403) };
   }
+  if (viewer.kind === "trainer") await clientInScope(viewer, session.client_id);
   const full = await sqlOne<{ id: string; client_id: string; workout_id: string }>(
     "select id, client_id, workout_id from workout_sessions where id = $1",
     [sessionId],
@@ -3554,6 +3737,7 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
     substituteName = exercise.name;
   }
   if (!substituteName) return badRequest("Pick a substitute exercise or enter a custom name");
+  const scope = str(body.scope) === "program" ? "program" : "today";
   if (substituteId === move.exercise_id || substituteName.toLowerCase() === move.exercise_name.toLowerCase()) {
     await sql(
       "delete from session_exercise_substitutions where session_id = $1 and workout_exercise_id = $2",
@@ -3566,12 +3750,13 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
   await sql(
     `insert into session_exercise_substitutions (
         id, session_id, workout_exercise_id, original_exercise_id, original_exercise_name,
-        substitute_exercise_id, substitute_exercise_name
-     ) values ($1,$2,$3,$4,$5,$6,$7)
+        substitute_exercise_id, substitute_exercise_name, scope
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8)
      on conflict (session_id, workout_exercise_id)
      do update set
        substitute_exercise_id = excluded.substitute_exercise_id,
        substitute_exercise_name = excluded.substitute_exercise_name,
+       scope = excluded.scope,
        created_at = now()`,
     [
       randomUUID(),
@@ -3581,6 +3766,7 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
       move.exercise_name,
       substituteId,
       substituteName,
+      scope,
     ],
   );
   await recordSubstitutePick(
@@ -3590,6 +3776,15 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
     substituteId,
     substituteName,
   );
+  if (scope === "program") {
+    await saveProgramSubstitution(
+      session.client_id,
+      move.exercise_id,
+      move.exercise_name,
+      substituteId,
+      substituteName,
+    );
+  }
   await stampSetSubstitutions(sessionId, workoutExerciseId);
   return getSession(viewer, sessionId);
 }
@@ -3599,10 +3794,27 @@ async function revertSessionExercise(viewer: Viewer, sessionId: string, body: Re
   if ("error" in owned && owned.error) return owned.error;
   const workoutExerciseId = str(body.workout_exercise_id);
   if (!workoutExerciseId) return badRequest("Choose an exercise to revert");
+  const current = await sqlOne<{
+    scope: string;
+    original_exercise_id: string | null;
+    original_exercise_name: string;
+  }>(
+    `select scope, original_exercise_id, original_exercise_name
+     from session_exercise_substitutions
+     where session_id = $1 and workout_exercise_id = $2`,
+    [sessionId, workoutExerciseId],
+  );
   await sql(
     "delete from session_exercise_substitutions where session_id = $1 and workout_exercise_id = $2",
     [sessionId, workoutExerciseId],
   );
+  if (current?.scope === "program") {
+    await clearProgramSubstitution(
+      owned.session!.client_id,
+      current.original_exercise_id,
+      current.original_exercise_name,
+    );
+  }
   await stampSetSubstitutions(sessionId, workoutExerciseId);
   return getSession(viewer, sessionId);
 }
