@@ -15,6 +15,17 @@ import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
 import { releaseScreenWakeLock, requestScreenWakeLock } from "@/lib/wake-lock";
 
+function SetColumnHeaders() {
+  return (
+    <div className="hidden gap-2 text-xs font-bold uppercase tracking-[0.12em] text-muted sm:grid sm:grid-cols-[6.5rem_9rem_1fr_1fr]">
+      <span>Set</span>
+      <span>Last</span>
+      <span>Reps</span>
+      <span>Weight</span>
+    </div>
+  );
+}
+
 function workoutReturn(from: string | null) {
   if (from === "/client") return { href: "/client", label: "← Back to Home" };
   if (from === "/client/schedule") return { href: "/client/schedule", label: "← Back to Schedule" };
@@ -46,7 +57,7 @@ type Move = {
   is_finisher?: boolean;
   last_time?: LastTime | null;
 };
-type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: number | null; reps: number | null; completed: boolean };
+type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: string | number | null; reps: number | null; completed: boolean };
 type SessionPayload = {
   session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string };
   previous_note?: string;
@@ -665,42 +676,47 @@ function WorkoutPlayer({
           const prior = move.last_time?.sets.find((log) => log.set_number === setNumber);
           const key = `${move.id}-${setNumber}`;
           const draft = drafts[key] ?? {
-            weight: logged?.weight?.toString() ?? "",
+            weight: logged?.weight == null ? "" : String(logged.weight),
             reps: logged?.reps?.toString() ?? "",
           };
           return (
-            <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[7.5rem_72px_1fr_1fr] sm:items-center">
+            <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[6.5rem_9rem_1fr_1fr] sm:items-center">
               <span>
                 <span className="block font-bold">Set {setNumber}</span>
                 <span className="block text-xs font-bold text-muted">{prescribedSet(move, setNumber).reps}</span>
               </span>
               <span className="text-xs font-bold text-muted">Last {prior ? formatLastSet(prior) : "—"}</span>
-              <input
-                className="field"
-                inputMode="decimal"
-                placeholder="Weight (lb)"
-                aria-label={`${move.exercise_name} set ${setNumber} weight in pounds`}
-                value={draft.weight}
-                onChange={(e) => {
-                  const next = { ...draft, weight: e.target.value };
-                  setDrafts({ ...drafts, [key]: next });
-                  queueSetSave(move, setNumber, next);
-                }}
-                onBlur={() => queueSetSave(move, setNumber, draft, true)}
-              />
-              <input
-                className="field"
-                inputMode="numeric"
-                placeholder="Reps"
-                aria-label={`${move.exercise_name} set ${setNumber} reps`}
-                value={draft.reps}
-                onChange={(e) => {
-                  const next = { ...draft, reps: e.target.value };
-                  setDrafts({ ...drafts, [key]: next });
-                  queueSetSave(move, setNumber, next);
-                }}
-                onBlur={() => queueSetSave(move, setNumber, draft, true)}
-              />
+              <label className="grid gap-1">
+                <span className="text-xs font-bold text-muted sm:hidden">Reps</span>
+                <input
+                  className="field"
+                  inputMode="numeric"
+                  placeholder="Reps"
+                  aria-label={`${move.exercise_name} set ${setNumber} reps`}
+                  value={draft.reps}
+                  onChange={(e) => {
+                    const next = { ...draft, reps: e.target.value };
+                    setDrafts({ ...drafts, [key]: next });
+                    queueSetSave(move, setNumber, next);
+                  }}
+                  onBlur={() => queueSetSave(move, setNumber, draft, true)}
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-xs font-bold text-muted sm:hidden">Weight</span>
+                <input
+                  className="field"
+                  placeholder="Weight"
+                  aria-label={`${move.exercise_name} set ${setNumber} weight`}
+                  value={draft.weight}
+                  onChange={(e) => {
+                    const next = { ...draft, weight: e.target.value };
+                    setDrafts({ ...drafts, [key]: next });
+                    queueSetSave(move, setNumber, next);
+                  }}
+                  onBlur={() => queueSetSave(move, setNumber, draft, true)}
+                />
+              </label>
             </div>
           );
         };
@@ -766,6 +782,7 @@ function WorkoutPlayer({
               {exerciseHeader(move)}
               <section className="card space-y-3 p-4">
                 <p className="text-sm text-muted">{loggedCount}/{setCount} sets saved</p>
+                <SetColumnHeaders />
                 {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
                   <div key={setNumber} className="space-y-2">
                     {renderSet(move, setNumber)}
@@ -803,6 +820,7 @@ function WorkoutPlayer({
                   {exerciseHeader(move)}
                   <section className="card space-y-3 p-4">
                     <p className="text-sm text-muted">{loggedCount}/{setCount} sets saved</p>
+                    <SetColumnHeaders />
                     {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
                       <div key={setNumber}>{renderSet(move, setNumber)}</div>
                     ))}

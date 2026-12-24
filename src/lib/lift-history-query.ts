@@ -5,6 +5,7 @@ import {
   type LastTimeSet,
   type PerformedMove,
 } from "@/lib/lift-history";
+import { normalizeLiftWeight } from "@/lib/lift-weight";
 
 type HistoryLog = {
   session_id: string;
@@ -76,7 +77,7 @@ export async function lastTimesForMoves(
     const existing = slots.get(key);
     const set = {
       set_number: Number(row.set_number),
-      weight: asNumber(row.weight),
+      weight: normalizeLiftWeight(row.weight),
       reps: asNumber(row.reps),
     };
     if (existing) {

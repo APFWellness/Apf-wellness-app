@@ -1,6 +1,8 @@
+import { formatLoggedSet, normalizeLiftWeight } from "@/lib/lift-weight";
+
 export type LastTimeSet = {
   set_number: number;
-  weight: number | null;
+  weight: string | null;
   reps: number | null;
 };
 
@@ -31,16 +33,10 @@ export function formatLastTimeDate(value: string): string {
 }
 
 export function formatLastSet(set: LastTimeSet): string {
-  const weight = set.weight == null ? "—" : String(set.weight);
-  const reps = set.reps == null ? "—" : String(set.reps);
-  return `${weight} × ${reps}`;
+  return formatLoggedSet(set.reps, set.weight);
 }
 
 export function formatLastTimeSummary(last: LastTime): string {
-  const bits = last.sets.map((set) => {
-    const weight = set.weight == null ? "—" : `${set.weight} lb`;
-    const reps = set.reps == null ? "—" : String(set.reps);
-    return `${weight} × ${reps}`;
-  });
+  const bits = last.sets.map((set) => formatLoggedSet(set.reps, normalizeLiftWeight(set.weight)));
   return `Last time (${formatLastTimeDate(last.logged_on)}): ${bits.join(", ")}`;
 }

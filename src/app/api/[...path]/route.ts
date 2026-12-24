@@ -17,6 +17,7 @@ import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
 import { normalizeRestTimerSound } from "@/lib/rest-sounds";
 import { parseSetPlan, resizeSetPlan, setPlanIsVaried } from "@/lib/set-plan";
+import { normalizeLiftWeight } from "@/lib/lift-weight";
 import {
   CLIENT_COOKIE,
   clearSessionCookie,
@@ -3694,7 +3695,7 @@ async function getSession(viewer: Viewer, sessionId: string) {
   );
   const withHistory: Record<string, unknown>[] = exercises.map((move, index) => ({ ...move, last_time: lastTimes[index] }));
   const previousLogs = withHistory.flatMap((move) =>
-    (((move.last_time as { sets?: { set_number: number; weight: number | null; reps: number | null }[] } | null)?.sets) ?? []).map((set) => ({
+    (((move.last_time as { sets?: { set_number: number; weight: string | null; reps: number | null }[] } | null)?.sets) ?? []).map((set) => ({
       workout_exercise_id: move.id,
       exercise_id: move.exercise_id,
       set_number: set.set_number,
@@ -3940,7 +3941,7 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
       sessionId,
       workoutExerciseId,
       setNumber,
-      body.weight === "" || body.weight === undefined ? null : num(body.weight),
+      normalizeLiftWeight(body.weight),
       body.reps === "" || body.reps === undefined ? null : num(body.reps),
       body.completed !== false,
       swap?.original_exercise_name ?? null,
