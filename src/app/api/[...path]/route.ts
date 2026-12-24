@@ -53,10 +53,10 @@ export async function DELETE(request: Request, context: Ctx) {
 async function handle(request: Request, context: Ctx, method: string) {
   const identity = await requireViewer(request);
   if (identity instanceof Response) return identity;
-  await ensureScope(identity.scope);
   const { path } = await context.params;
   const url = new URL(request.url);
   try {
+    await ensureScope(identity.scope);
     if (path[0] === "auth") return await handleAuth(method, path, request, identity);
     const trainer = await trainerFromRequest(request, identity.scope);
     const client = trainer ? null : await clientFromRequest(request, identity.scope);

@@ -1,6 +1,6 @@
-const CACHE = "apf-wellness-v3";
+const CACHE = "apf-wellness-v4";
 const PRECACHE = [
-  "/",
+  "/login",
   "/manifest.webmanifest",
   "/icons/apf-elite-logo-192.png",
   "/icons/apf-elite-logo-512.png",
@@ -24,6 +24,14 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request).then((cached) => cached || caches.match("/"))),
+    fetch(event.request, { cache: "no-store" }).catch(async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === "navigate") {
+        const login = await caches.match("/login");
+        if (login) return login;
+      }
+      return Response.error();
+    }),
   );
 });

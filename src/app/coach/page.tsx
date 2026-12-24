@@ -61,7 +61,8 @@ export default function CoachRosterPage() {
       const data = await api<{ name: string; email: string; path: string; expires_in_days: number }>(`/api/clients/${client.id}/invite`, {
         method: "POST",
       });
-      const setupUrl = `https://apf-wellness-app.apps.grok.bot${data.path}`;
+      const origin = window.location.origin;
+      const setupUrl = `${origin}${data.path}`;
       const text = [
         `Hi ${data.name},`,
         "",
@@ -70,7 +71,7 @@ export default function CoachRosterPage() {
         "1. Open your personal setup link and choose a password:",
         setupUrl,
         "",
-        `2. Sign in at https://apf-wellness-app.apps.grok.bot with your email (${data.email}) and that password. Choose Client on the sign-in screen.`,
+        `2. Sign in at ${origin} with your email (${data.email}) and that password. Choose Client on the sign-in screen.`,
         "",
         "3. Add the app to your phone:",
         "On iPhone, open the link in Safari, tap Share, then Add to Home Screen.",

@@ -6,6 +6,15 @@ import { PasswordField } from "@/components/password-field";
 
 type Role = "trainer" | "client";
 
+async function readAuthResponse(response: Response) {
+  const text = await response.text();
+  try {
+    return (text ? JSON.parse(text) : {}) as { error?: string; needs_setup?: boolean };
+  } catch {
+    throw new Error("Could not check that email. Refresh and try again.");
+  }
+}
+
 export default function LoginPage() {
   const [role, setRole] = useState<Role>("trainer");
   const [email, setEmail] = useState("");
@@ -46,9 +55,10 @@ export default function LoginPage() {
       const response = await fetch("/api/auth/lookup", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ email, role }),
       });
-      const data = (await response.json()) as { error?: string; needs_setup?: boolean };
+      const data = await readAuthResponse(response);
       if (!response.ok) throw new Error(data.error || "Could not check that email");
       if (data.needs_setup && !(bootstrap && role === "trainer" && email.trim().toLowerCase() === "fitbodybyamy@gmail.com")) {
         throw new Error("This account needs a one-time setup link from Amy.");
@@ -74,7 +84,7 @@ export default function LoginPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password, role }),
       });
-      const data = (await response.json()) as { error?: string };
+      const data = await readAuthResponse(response);
       if (!response.ok) throw new Error(data.error || "Could not sign in");
       window.location.href = role === "client" ? "/client" : "/coach";
     } catch (err) {
