@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 
 export type LibraryExercise = {
-  id: string;
+  id: string | null;
   name: string;
   muscle_group: string;
   equipment: string;
@@ -21,16 +21,21 @@ export function SubstituteExerciseModal({
   currentName,
   muscleGroup,
   currentExerciseId,
+  originalExerciseId,
+  originalExerciseName,
   onClose,
   onPick,
 }: {
   currentName: string;
   muscleGroup: string;
   currentExerciseId: string | null;
+  originalExerciseId: string | null;
+  originalExerciseName: string;
   onClose: () => void;
   onPick: (choice: { exercise_id?: string; custom_name?: string }) => Promise<void>;
 }) {
   const [suggested, setSuggested] = useState<LibraryExercise[]>([]);
+  const [recent, setRecent] = useState<LibraryExercise[]>([]);
   const [results, setResults] = useState<LibraryExercise[]>([]);
   const [query, setQuery] = useState("");
   const [customName, setCustomName] = useState("");
@@ -44,6 +49,25 @@ export function SubstituteExerciseModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (originalExerciseId) params.set("original_exercise_id", originalExerciseId);
+    if (originalExerciseName) params.set("original_exercise_name", originalExerciseName);
+    void api<LibraryExercise[]>(`/api/exercise-substitutes?${params.toString()}`)
+      .then((rows) =>
+        setRecent(
+          rows.filter((row) => {
+            if (row.id && row.id === currentExerciseId) return false;
+            if (row.id && originalExerciseId && row.id === originalExerciseId) return false;
+            if (row.name.toLowerCase() === currentName.toLowerCase()) return false;
+            if (row.name.toLowerCase() === originalExerciseName.toLowerCase()) return false;
+            return true;
+          }),
+        ),
+      )
+      .catch((err: Error) => setError(err.message));
+  }, [originalExerciseId, originalExerciseName, currentExerciseId, currentName]);
 
   useEffect(() => {
     const muscle = muscleGroup.split("·")[0]?.trim() || muscleGroup;
@@ -70,7 +94,17 @@ export function SubstituteExerciseModal({
     return () => window.clearTimeout(timer);
   }, [query, currentExerciseId]);
 
-  const suggestedIds = useMemo(() => new Set(suggested.map((row) => row.id)), [suggested]);
+  const recentIds = useMemo(() => new Set(recent.map((row) => row.id).filter(Boolean)), [recent]);
+  const recentNames = useMemo(() => new Set(recent.map((row) => row.name.toLowerCase())), [recent]);
+  const visibleRecent = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return recent;
+    return recent.filter((row) => row.name.toLowerCase().includes(q));
+  }, [query, recent]);
+  const visibleSuggested = useMemo(
+    () => suggested.filter((row) => !(row.id && recentIds.has(row.id)) && !recentNames.has(row.name.toLowerCase())),
+    [suggested, recentIds, recentNames],
+  );
 
   async function choose(choice: { exercise_id?: string; custom_name?: string }) {
     setBusy(true);
@@ -89,17 +123,19 @@ export function SubstituteExerciseModal({
         className="flex w-full items-start justify-between gap-3 rounded-2xl bg-cream px-3 py-3 text-left"
         type="button"
         disabled={busy}
-        onClick={() => void choose({ exercise_id: exercise.id })}
+        onClick={() =>
+          void choose(exercise.id ? { exercise_id: exercise.id } : { custom_name: exercise.name })
+        }
       >
         <span>
           <span className="block font-bold">{exercise.name}</span>
           <span className="text-xs text-muted">
-            {exercise.muscle_group}
+            {exercise.muscle_group || (exercise.id ? "" : "Custom exercise")}
             {exercise.equipment ? ` · ${exercise.equipment}` : ""}
           </span>
         </span>
         <span className={`chip ${hasDemo(exercise) ? "bg-white" : "bg-white text-muted"}`}>
-          {hasDemo(exercise) ? "Demo video" : "No demo"}
+          {hasDemo(exercise) ? "Demo video" : exercise.id ? "No demo" : "Custom"}
         </span>
       </button>
     );
@@ -120,35 +156,47 @@ export function SubstituteExerciseModal({
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">This session only</p>
             <h2 id="substitute-title" className="display text-3xl">Substitute</h2>
-            <p className="text-sm text-muted">Replace {currentName} without changing the coach&apos;s program.</p>
+            <p className="text-sm text-muted">Replace {originalExerciseName || currentName} without changing the coach&apos;s program.</p>
           </div>
           <button className="btn btn-ghost" type="button" onClick={onClose}>Close</button>
         </div>
         {error ? <p className="text-sm font-bold text-[#9b2c2c]">{error}</p> : null}
 
         <section className="space-y-2">
-          <h3 className="font-bold">Suggested Alternatives</h3>
-          {suggested.length === 0 ? (
-            <p className="text-sm text-muted">No same-muscle alternatives in the library yet. Search below or enter a custom name.</p>
-          ) : (
-            suggested.map((exercise) => <ExerciseRow key={exercise.id} exercise={exercise} />)
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <h3 className="font-bold">Search Full Exercise Library</h3>
           <input
             className="field"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search exercises"
             aria-label="Search the full exercise library"
+            autoFocus
           />
+          {visibleRecent.length > 0 ? (
+            <div className="space-y-2">
+              <h3 className="font-bold">Recently picked</h3>
+              {visibleRecent.map((exercise) => (
+                <ExerciseRow key={`recent-${exercise.id ?? exercise.name}`} exercise={exercise} />
+              ))}
+            </div>
+          ) : null}
           {query.trim() && results.length === 0 ? <p className="text-sm text-muted">No matching exercises.</p> : null}
-          {results.map((exercise) => (
-            <ExerciseRow key={`${suggestedIds.has(exercise.id) ? "dup-" : ""}${exercise.id}`} exercise={exercise} />
-          ))}
+          {results
+            .filter((exercise) => !(exercise.id && recentIds.has(exercise.id)))
+            .map((exercise) => (
+              <ExerciseRow key={`search-${exercise.id ?? exercise.name}`} exercise={exercise} />
+            ))}
         </section>
+
+        {!query.trim() ? (
+          <section className="space-y-2">
+            <h3 className="font-bold">Suggested Alternatives</h3>
+            {visibleSuggested.length === 0 ? (
+              <p className="text-sm text-muted">No same-muscle alternatives in the library yet. Search above or enter a custom name.</p>
+            ) : (
+              visibleSuggested.map((exercise) => <ExerciseRow key={exercise.id ?? exercise.name} exercise={exercise} />)
+            )}
+          </section>
+        ) : null}
 
         <section className="space-y-2">
           <h3 className="font-bold">Custom Exercise Name</h3>

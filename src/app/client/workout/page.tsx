@@ -346,6 +346,12 @@ function WorkoutPreview({
           currentName={substituteMove.exercise_name}
           muscleGroup={substituteMove.muscle_group ?? ""}
           currentExerciseId={substituteMove.exercise_id}
+          originalExerciseId={substituteMove.original_exercise_id ?? substituteMove.exercise_id}
+          originalExerciseName={
+            substituteMove.original_exercise_name ||
+            substituteMove.substituted_from_exercise_name ||
+            substituteMove.exercise_name
+          }
           onClose={() => setSubstituteMove(null)}
           onPick={substitute}
         />
@@ -804,6 +810,12 @@ function WorkoutPlayer({
           currentName={substituteMove.exercise_name}
           muscleGroup={substituteMove.muscle_group ?? ""}
           currentExerciseId={substituteMove.exercise_id}
+          originalExerciseId={substituteMove.original_exercise_id ?? substituteMove.exercise_id}
+          originalExerciseName={
+            substituteMove.original_exercise_name ||
+            substituteMove.substituted_from_exercise_name ||
+            substituteMove.exercise_name
+          }
           onClose={() => setSubstituteMove(null)}
           onPick={substitute}
         />

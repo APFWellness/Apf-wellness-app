@@ -513,6 +513,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "check-in-submissions" && (method === "GET" || method === "POST")) return true;
   if (a === "sessions") return true;
   if (a === "exercises" && method === "GET") return true;
+  if (a === "exercise-substitutes" && method === "GET") return true;
   if (a === "nutrition") return true;
   if (a === "foods") return true;
   if (a === "profile" && (method === "GET" || method === "PATCH")) return true;
@@ -597,6 +598,7 @@ async function route(
   if (a === "workout-exercises" && b && method === "DELETE") return deleteWorkoutExercise(viewer, b);
 
   if (a === "exercises" && !b && method === "GET") return listExercises(viewer, url);
+  if (a === "exercise-substitutes" && !b && method === "GET") return listRecentSubstitutes(viewer, url);
   if (a === "exercises" && !b && method === "POST") return createExercise(viewer, body);
   if (a === "exercises" && b && method === "PATCH") return updateExercise(viewer, b, body);
   if (a === "exercises" && b && method === "DELETE") return deleteExercise(viewer, b);
@@ -2406,6 +2408,78 @@ async function getProgression(viewer: Viewer, workoutId: string) {
   });
 }
 
+async function listRecentSubstitutes(viewer: Viewer, url: URL) {
+  if (viewer.kind !== "client" || !viewer.clientId) {
+    return json({ error: "You can only see your own recent substitutes" }, 403);
+  }
+  const originalId = str(url.searchParams.get("original_exercise_id"));
+  const originalName = str(url.searchParams.get("original_exercise_name"));
+  if (!originalId && !originalName) return badRequest("Choose the original exercise");
+  const uuidOk = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(originalId);
+  const rows = await sql<{
+    substitute_exercise_id: string | null;
+    substitute_exercise_name: string;
+    created_at: string;
+    muscle_group: string | null;
+    equipment: string | null;
+    cues: string | null;
+    video_url: string | null;
+    media_id: string | null;
+  }>(
+    `select
+        picks.substitute_exercise_id,
+        picks.substitute_exercise_name,
+        picks.created_at,
+        e.muscle_group,
+        e.equipment,
+        e.cues,
+        e.video_url,
+        e.media_id
+     from (
+       select sub.substitute_exercise_id, sub.substitute_exercise_name, sub.created_at
+       from session_exercise_substitutions sub
+       join workout_sessions s on s.id = sub.session_id
+       join clients c on c.id = s.client_id
+       where s.client_id = $1 and c.scope = $2
+         and (
+           ($3 <> '' and sub.original_exercise_id::text = $3)
+           or ($4 <> '' and lower(sub.original_exercise_name) = lower($4))
+         )
+       union all
+       select sub.substitute_exercise_id, sub.substitute_exercise_name, sub.created_at
+       from workout_preview_substitutions sub
+       join clients c on c.id = sub.client_id
+       where sub.client_id = $1 and c.scope = $2
+         and (
+           ($3 <> '' and sub.original_exercise_id::text = $3)
+           or ($4 <> '' and lower(sub.original_exercise_name) = lower($4))
+         )
+     ) picks
+     left join exercises e on e.id = picks.substitute_exercise_id
+     order by picks.created_at desc
+     limit 40`,
+    [viewer.clientId, viewer.scope, uuidOk ? originalId : "", originalName],
+  );
+  const seen = new Set<string>();
+  const recent: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const key = row.substitute_exercise_id || `custom:${row.substitute_exercise_name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    recent.push({
+      id: row.substitute_exercise_id,
+      name: row.substitute_exercise_name,
+      muscle_group: row.muscle_group ?? "",
+      equipment: row.equipment ?? "",
+      cues: row.cues ?? "",
+      video_url: row.video_url,
+      media_id: row.media_id,
+    });
+    if (recent.length >= 8) break;
+  }
+  return json(recent);
+}
+
 async function listExercises(viewer: Viewer, url: URL) {
   const q = url.searchParams.get("q")?.trim() ?? "";
   const muscle = url.searchParams.get("muscle")?.trim() ?? "";
@@ -3224,7 +3298,8 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
        on conflict (client_id, workout_id, workout_exercise_id)
        do update set
          substitute_exercise_id = excluded.substitute_exercise_id,
-         substitute_exercise_name = excluded.substitute_exercise_name`,
+         substitute_exercise_name = excluded.substitute_exercise_name,
+         created_at = now()`,
       [
         randomUUID(),
         owned.clientId,
@@ -3464,7 +3539,8 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
      on conflict (session_id, workout_exercise_id)
      do update set
        substitute_exercise_id = excluded.substitute_exercise_id,
-       substitute_exercise_name = excluded.substitute_exercise_name`,
+       substitute_exercise_name = excluded.substitute_exercise_name,
+       created_at = now()`,
     [
       randomUUID(),
       sessionId,
