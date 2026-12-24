@@ -621,8 +621,11 @@ function WorkoutPlayer({
             reps: logged?.reps?.toString() ?? "",
           };
           return (
-            <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[48px_72px_1fr_1fr] sm:items-center">
-              <span className="font-bold">Set {setNumber}</span>
+            <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[7.5rem_72px_1fr_1fr] sm:items-center">
+              <span>
+                <span className="block font-bold">Set {setNumber}</span>
+                <span className="block text-xs font-bold text-muted">{move.reps}</span>
+              </span>
               <span className="text-xs font-bold text-muted">Last {prior ? formatLastSet(prior) : "—"}</span>
               <input
                 className="field"
@@ -669,9 +672,20 @@ function WorkoutPlayer({
         };
         const exerciseHeader = (move: Move) => (
           <section key={move.id} className="card space-y-3 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="display text-3xl">{move.exercise_name}</h2>
+            <div className="flex flex-wrap items-start gap-3">
+              <ExerciseDemo
+                layout="thumb"
+                name={move.exercise_name}
+                videoUrl={move.video_url}
+                mediaId={move.media_id}
+                trainer={trainerPreview}
+                cues={move.cues}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="display text-3xl">{move.exercise_name}</h2>
+                  {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
+                </div>
                 {move.substituted_from_exercise_name ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
@@ -690,10 +704,7 @@ function WorkoutPlayer({
                   {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
                 </p>
               </div>
-              {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
             </div>
-            <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
-            {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
           </section>
         );
 
