@@ -19,6 +19,7 @@ const coachLinks = [
 const clientLinks = [
   { href: "/client", label: "Today" },
   { href: "/client/workout", label: "Workouts" },
+  { href: "/client/schedule", label: "Schedule" },
   { href: "/client/nutrition", label: "Nutrition" },
   { href: "/client/progress", label: "Progress" },
   { href: "/client/profile", label: "Profile" },
@@ -165,7 +166,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur ${clientMode ? "" : "md:hidden"}`}>
-        <div className={`mx-auto grid max-w-6xl px-1 pb-[env(safe-area-inset-bottom)] ${links.length > 5 ? "grid-cols-3" : "grid-cols-5"}`}>
+        <div className={`mx-auto grid max-w-6xl px-1 pb-[env(safe-area-inset-bottom)] ${links.length > 6 ? "grid-cols-4" : links.length > 5 ? "grid-cols-3" : "grid-cols-5"}`}>
           {links.map((link) => {
             const active = pathname === link.href || (link.href !== "/client" && link.href !== "/coach" && pathname.startsWith(link.href));
             return (

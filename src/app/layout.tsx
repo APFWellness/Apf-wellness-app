@@ -32,8 +32,11 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: "/icon-192.png",
-    apple: "/icon-192.png",
+    icon: [
+      { url: "/icons/apf-elite-logo-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/apf-elite-logo-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apf-elite-logo-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

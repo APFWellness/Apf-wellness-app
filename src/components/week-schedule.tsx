@@ -22,7 +22,15 @@ type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[]
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: string; canLogCardio?: boolean }) {
+export function WeekSchedule({
+  clientId,
+  canLogCardio = false,
+  from = "/client",
+}: {
+  clientId: string;
+  canLogCardio?: boolean;
+  from?: string;
+}) {
   const [start, setStart] = useState(startOfWeek(studioToday()));
   const [days, setDays] = useState<ScheduleDay[]>([]);
   const [moving, setMoving] = useState<{ workout: ScheduledWorkout; from: string } | null>(null);
@@ -93,8 +101,8 @@ export function WeekSchedule({ clientId, canLogCardio = false }: { clientId: str
                     className="block text-sm font-bold"
                     href={
                       workout.status === "in_progress"
-                        ? `/client/workout?workoutId=${workout.id}&start=1&clientId=${clientId}&from=/client`
-                        : `/client/workout?workoutId=${workout.id}&clientId=${clientId}&from=/client`
+                        ? `/client/workout?workoutId=${workout.id}&start=1&clientId=${clientId}&from=${from}`
+                        : `/client/workout?workoutId=${workout.id}&clientId=${clientId}&from=${from}`
                     }
                   >
                     {workout.name}

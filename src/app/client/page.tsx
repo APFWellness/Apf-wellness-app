@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
-import { WeekSchedule } from "@/components/week-schedule";
 import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import type { SuggestMacro } from "@/lib/food-suggestions";
@@ -136,8 +135,6 @@ export default function ClientTodayPage() {
           ))}
         </section>
       )}
-
-      <WeekSchedule clientId={data.client.id} canLogCardio />
 
       {(data.cardio ?? []).length > 0 && (
         <section className="card space-y-3 p-5">

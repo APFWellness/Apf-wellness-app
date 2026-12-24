@@ -10,7 +10,13 @@ import { SubstituteExerciseModal } from "@/components/substitute-exercise-modal"
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
-import { groupLabel, groupedRuns } from "@/lib/supersets";
+import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
+
+function workoutReturn(from: string | null) {
+  if (from === "/client") return { href: "/client", label: "← Back to Home" };
+  if (from === "/client/schedule") return { href: "/client/schedule", label: "← Back to Schedule" };
+  return { href: "/client/workout", label: "← Back to Workouts" };
+}
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -32,6 +38,7 @@ type Move = {
   rest_label?: string;
   sets_label?: string;
   group_tag: string | null;
+  is_finisher?: boolean;
   last_time?: LastTime | null;
 };
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: number | null; reps: number | null; completed: boolean };
@@ -218,7 +225,8 @@ function WorkoutPreview({
   from: string | null;
 }) {
   const { me } = useSession();
-  const returnTo = from === "/client" ? "/client" : "/client/workout";
+  const backTo = workoutReturn(from);
+  const returnTo = backTo.href;
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
   const canSubstitute = me?.viewer.kind === "client";
@@ -239,7 +247,7 @@ function WorkoutPreview({
 
   const back = (
     <Link className="btn btn-ghost" href={returnTo}>
-      {returnTo === "/client" ? "← Back to Home" : "← Back to Workouts"}
+      {backTo.label}
     </Link>
   );
 
@@ -294,6 +302,9 @@ function WorkoutPreview({
         {preview.workout.focus ? <p className="mt-1 text-sm">{preview.workout.focus}</p> : null}
         <p className="mt-2 text-sm text-muted">Swap any move before you start. Substitutions carry into the session.</p>
       </div>
+      <Link className="btn btn-blush w-full" href={startHref}>
+        Start Workout
+      </Link>
       {groupedRuns(preview.exercises).map((run, runIndex) => (
         <div key={runIndex} className={run.tag ? "space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2" : "space-y-3"}>
           {run.tag ? <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p> : null}
@@ -328,9 +339,6 @@ function WorkoutPreview({
           ))}
         </div>
       ))}
-      <Link className="btn btn-blush w-full" href={startHref}>
-        Start Workout
-      </Link>
       {substituteMove && (
         <SubstituteExerciseModal
           currentName={substituteMove.exercise_name}
@@ -357,7 +365,8 @@ function WorkoutPlayer({
 }) {
   const { me } = useSession();
   const router = useRouter();
-  const returnTo = from === "/client" ? "/client" : "/client/workout";
+  const backTo = workoutReturn(from);
+  const returnTo = backTo.href;
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
   const [payload, setPayload] = useState<SessionPayload | null>(null);
@@ -430,7 +439,7 @@ function WorkoutPlayer({
 
   const back = (
     <Link className="btn btn-ghost" href={returnTo}>
-      {returnTo === "/client" ? "← Back to Home" : "← Back to Workouts"}
+      {backTo.label}
     </Link>
   );
 
@@ -529,14 +538,6 @@ function WorkoutPlayer({
     setPayload(next);
   }
 
-  async function toggleSet(move: Move, setNumber: number, completed: boolean) {
-    if (!payload) return;
-    const key = `${move.id}-${setNumber}`;
-    const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
-    const draft = drafts[key] ?? { weight: logged?.weight?.toString() ?? "", reps: logged?.reps?.toString() ?? "" };
-    await persistSet(move, setNumber, draft, completed);
-  }
-
   if (summary) {
     const completed = payload.logs.filter((log) => log.completed).length;
     return (
@@ -585,119 +586,152 @@ function WorkoutPlayer({
         }}
       />
 
-      {groupedRuns(payload.exercises).map((run, runIndex) => (
-        <div key={runIndex} className={run.tag ? "space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2" : "space-y-3"}>
-          {run.tag ? <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p> : null}
-          {run.items.map((move) => {
-            const loggedCount = payload.logs.filter((log) => log.workout_exercise_id === move.id && log.completed).length;
-            const setCount = Math.max(move.sets, extraSets[move.id] ?? 0, ...payload.logs.filter((log) => log.workout_exercise_id === move.id).map((log) => log.set_number), 0);
-            const lastTime = move.last_time ?? null;
-            return (
-              <section key={move.id} className="card space-y-3 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="display text-3xl">{move.exercise_name}</h2>
-                    {move.substituted_from_exercise_name ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
-                        {canSubstitute ? (
-                          <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
-                            Revert
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    <p className="text-sm text-muted">
-                      {move.reps}
-                      {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
-                    </p>
-                    <p className="mt-1 text-sm font-bold">
-                      {lastTime ? formatLastTimeSummary(lastTime) : "Last time: no previous log for this exercise."}
-                    </p>
-                    {move.rest_seconds > 0 ? (
-                      <button
-                        className="btn btn-ghost mt-2"
-                        type="button"
-                        onClick={() => startRest(move.rest_seconds)}
-                      >
-                        Rest {move.rest_label || formatRest(move.rest_seconds)}
+      {groupedRuns(payload.exercises).map((run, runIndex) => {
+        const setCountFor = (move: Move) =>
+          Math.max(move.sets, extraSets[move.id] ?? 0, ...payload.logs.filter((log) => log.workout_exercise_id === move.id).map((log) => log.set_number), 0);
+        const renderSet = (move: Move, setNumber: number) => {
+          const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
+          const prior = move.last_time?.sets.find((log) => log.set_number === setNumber);
+          const key = `${move.id}-${setNumber}`;
+          const draft = drafts[key] ?? {
+            weight: logged?.weight?.toString() ?? "",
+            reps: logged?.reps?.toString() ?? "",
+          };
+          return (
+            <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[48px_72px_1fr_1fr] sm:items-center">
+              <span className="font-bold">Set {setNumber}</span>
+              <span className="text-xs font-bold text-muted">Last {prior ? formatLastSet(prior) : "—"}</span>
+              <input
+                className="field"
+                inputMode="decimal"
+                placeholder="Weight (lb)"
+                aria-label={`${move.exercise_name} set ${setNumber} weight in pounds`}
+                value={draft.weight}
+                onChange={(e) => {
+                  const next = { ...draft, weight: e.target.value };
+                  setDrafts({ ...drafts, [key]: next });
+                  queueSetSave(move, setNumber, next);
+                }}
+                onBlur={() => queueSetSave(move, setNumber, draft, true)}
+              />
+              <input
+                className="field"
+                inputMode="numeric"
+                placeholder="Reps"
+                aria-label={`${move.exercise_name} set ${setNumber} reps`}
+                value={draft.reps}
+                onChange={(e) => {
+                  const next = { ...draft, reps: e.target.value };
+                  setDrafts({ ...drafts, [key]: next });
+                  queueSetSave(move, setNumber, next);
+                }}
+                onBlur={() => queueSetSave(move, setNumber, draft, true)}
+              />
+            </div>
+          );
+        };
+        const restButton = (move: Move, label: string, seconds = move.rest_seconds, restLabel = move.rest_label) => {
+          if (move.is_finisher || seconds <= 0) return null;
+          return (
+            <button
+              className="btn btn-ghost w-full"
+              type="button"
+              onClick={() => startRest(seconds)}
+            >
+              {label} · Rest {restLabel || formatRest(seconds)}
+            </button>
+          );
+        };
+        const exerciseHeader = (move: Move) => (
+          <section key={move.id} className="card space-y-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="display text-3xl">{move.exercise_name}</h2>
+                {move.substituted_from_exercise_name ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
+                    {canSubstitute ? (
+                      <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
+                        Revert
                       </button>
-                    ) : (
-                      <p className="mt-2 text-sm font-bold text-muted">No rest</p>
-                    )}
+                    ) : null}
                   </div>
-                  {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
-                </div>
-                <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
-                {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
+                ) : null}
+                <p className="text-sm text-muted">
+                  {move.reps}
+                  {move.sets_label ? ` · ${move.sets_label}` : ` · ${move.sets} sets`}
+                </p>
+                <p className="mt-1 text-sm font-bold">
+                  {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
+                </p>
+              </div>
+              {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
+            </div>
+            <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
+            {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
+            {run.tag ? (
+              <button
+                className="btn btn-ghost w-full"
+                type="button"
+                onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCountFor(move) + 1 }))}
+              >
+                + Add Set
+              </button>
+            ) : null}
+          </section>
+        );
+
+        if (!run.tag) {
+          const move = run.items[0];
+          const setCount = setCountFor(move);
+          const loggedCount = payload.logs.filter((log) => log.workout_exercise_id === move.id && (log.weight != null || log.reps != null)).length;
+          return (
+            <div key={runIndex} className="space-y-3">
+              {exerciseHeader(move)}
+              <section className="card space-y-3 p-4">
                 <p className="text-sm text-muted">{loggedCount}/{setCount} sets saved</p>
-                <div className="space-y-3">
-                  {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => {
-                    const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
-                    const prior = lastTime?.sets.find((log) => log.set_number === setNumber);
-                    const key = `${move.id}-${setNumber}`;
-                    const draft = drafts[key] ?? {
-                      weight: logged?.weight?.toString() ?? "",
-                      reps: logged?.reps?.toString() ?? "",
-                    };
-                    return (
-                      <div key={setNumber} className="space-y-1">
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[48px_72px_1fr_1fr_auto] sm:items-center">
-                          <span className="font-bold">Set {setNumber}</span>
-                          <span className="text-xs font-bold text-muted">
-                            Last {prior ? formatLastSet(prior) : "—"}
-                          </span>
-                          <input
-                            className="field"
-                            inputMode="decimal"
-                            placeholder="Weight (lb)"
-                            aria-label={`Set ${setNumber} weight in pounds`}
-                            value={draft.weight}
-                            onChange={(e) => {
-                              const next = { ...draft, weight: e.target.value };
-                              setDrafts({ ...drafts, [key]: next });
-                              queueSetSave(move, setNumber, next);
-                            }}
-                            onBlur={() => queueSetSave(move, setNumber, draft, true)}
-                          />
-                          <input
-                            className="field"
-                            inputMode="numeric"
-                            placeholder="Reps"
-                            aria-label={`Set ${setNumber} reps`}
-                            value={draft.reps}
-                            onChange={(e) => {
-                              const next = { ...draft, reps: e.target.value };
-                              setDrafts({ ...drafts, [key]: next });
-                              queueSetSave(move, setNumber, next);
-                            }}
-                            onBlur={() => queueSetSave(move, setNumber, draft, true)}
-                          />
-                          <label className="flex items-center gap-2 text-sm font-bold">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(logged?.completed)}
-                              onChange={(event) => void toggleSet(move, setNumber, event.target.checked)}
-                            />
-                            Done
-                          </label>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <button
-                    className="btn btn-ghost w-full"
-                    type="button"
-                    onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCount + 1 }))}
-                  >
-                    + Add Set
-                  </button>
-                </div>
+                {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
+                  <div key={setNumber} className="space-y-2">
+                    {renderSet(move, setNumber)}
+                    {restButton(move, `After set ${setNumber}`)}
+                  </div>
+                ))}
+                <button
+                  className="btn btn-ghost w-full"
+                  type="button"
+                  onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCount + 1 }))}
+                >
+                  + Add Set
+                </button>
               </section>
-            );
-          })}
-        </div>
-      ))}
+            </div>
+          );
+        }
+
+        const roundCount = Math.max(...run.items.map(setCountFor), 0);
+        const lastMove = run.items[run.items.length - 1];
+        const roundRest = groupRestSeconds(run.tag, lastMove.rest_seconds);
+        return (
+          <div key={runIndex} className="space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2">
+            <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p>
+            {run.items.map((move) => exerciseHeader(move))}
+            {Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => (
+              <section key={round} className="card space-y-3 p-4">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">Round {round}</p>
+                {run.items.map((move) => (
+                  setCountFor(move) >= round ? (
+                    <div key={move.id} className="space-y-2">
+                      <p className="text-sm font-bold">{move.exercise_name}</p>
+                      {renderSet(move, round)}
+                    </div>
+                  ) : null
+                ))}
+                {restButton(lastMove, `After round ${round}`, roundRest, lastMove.rest_label || (roundRest ? `${roundRest} sec` : undefined))}
+              </section>
+            ))}
+          </div>
+        );
+      })}
 
       <label className="card grid gap-2 p-4 text-sm font-bold">
         Notes
