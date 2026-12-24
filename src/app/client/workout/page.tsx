@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
+import { releaseScreenWakeLock, requestScreenWakeLock } from "@/lib/wake-lock";
 
 function workoutReturn(from: string | null) {
   if (from === "/client") return { href: "/client", label: "← Back to Home" };
@@ -422,6 +423,23 @@ function WorkoutPlayer({
     }, 1000);
     return () => clearTimeout(timer);
   }, [restRunning, restLeft, me?.prefs.rest_timer_sound]);
+
+  useEffect(() => {
+    const active = Boolean(payload) && !summary;
+    if (!active) {
+      void releaseScreenWakeLock();
+      return;
+    }
+    void requestScreenWakeLock();
+    function onVisible() {
+      if (document.visibilityState === "visible") void requestScreenWakeLock();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      void releaseScreenWakeLock();
+    };
+  }, [payload, summary]);
 
   function chooseRest(seconds: number) {
     const next = Math.max(10, Math.min(300, Math.round(seconds)));
