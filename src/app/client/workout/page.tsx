@@ -44,6 +44,7 @@ type Move = {
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: number | null; reps: number | null; completed: boolean };
 type SessionPayload = {
   session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string };
+  previous_note?: string;
   exercises: Move[];
   logs: Log[];
   previousLogs: Log[];
@@ -374,6 +375,7 @@ function WorkoutPlayer({
   const [restLeft, setRestLeft] = useState(60);
   const [restRunning, setRestRunning] = useState(false);
   const [restDone, setRestDone] = useState(false);
+  const [activeRestKey, setActiveRestKey] = useState<string | null>(null);
   const [summary, setSummary] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { weight: string; reps: string }>>({});
   const [extraSets, setExtraSets] = useState<Record<string, number>>({});
@@ -412,14 +414,14 @@ function WorkoutPlayer({
         if (value <= 1) {
           setRestRunning(false);
           setRestDone(true);
-          playRestChime();
+          playRestChime(me?.prefs.rest_timer_sound);
           return 0;
         }
         return value - 1;
       });
     }, 1000);
     return () => clearTimeout(timer);
-  }, [restRunning, restLeft]);
+  }, [restRunning, restLeft, me?.prefs.rest_timer_sound]);
 
   function chooseRest(seconds: number) {
     const next = Math.max(10, Math.min(300, Math.round(seconds)));
@@ -429,12 +431,13 @@ function WorkoutPlayer({
     setRestDone(false);
   }
 
-  function startRest(seconds = restLeft || restDuration) {
+  function startRest(seconds = restLeft || restDuration, key: string | null = null) {
     const next = Math.max(1, Math.round(seconds));
     setRestDuration(Math.max(10, Math.min(300, next)));
     setRestLeft(next);
     setRestDone(false);
     setRestRunning(true);
+    setActiveRestKey(key);
   }
 
   const back = (
@@ -583,6 +586,7 @@ function WorkoutPlayer({
           setRestRunning(false);
           setRestDone(false);
           setRestLeft(restDuration);
+          setActiveRestKey(null);
         }}
       />
 
@@ -632,13 +636,15 @@ function WorkoutPlayer({
         };
         const restButton = (move: Move, label: string, seconds = move.rest_seconds, restLabel = move.rest_label) => {
           if (move.is_finisher || seconds <= 0) return null;
+          const key = `${move.id}-${label}`;
+          const active = restRunning && activeRestKey === key;
           return (
             <button
-              className="btn btn-ghost w-full"
+              className={`btn w-full ${active ? "btn-primary" : "btn-ghost"}`}
               type="button"
-              onClick={() => startRest(seconds)}
+              onClick={() => startRest(seconds, key)}
             >
-              {label} · Rest {restLabel || formatRest(seconds)}
+              {active ? `Resting · ${formatRest(restLeft)}` : `${label} · Rest ${restLabel || formatRest(seconds)}`}
             </button>
           );
         };
@@ -735,6 +741,11 @@ function WorkoutPlayer({
 
       <label className="card grid gap-2 p-4 text-sm font-bold">
         Notes
+        {payload.previous_note ? (
+          <p className="rounded-2xl bg-cream p-3 text-sm font-normal">
+            Last workout note: {payload.previous_note}
+          </p>
+        ) : null}
         <textarea
           className="field min-h-20"
           value={notes}

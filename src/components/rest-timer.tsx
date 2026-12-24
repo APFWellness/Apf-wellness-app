@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 const REST_STEPS = Array.from({ length: 30 }, (_, index) => (index + 1) * 10);
 
 export function formatRest(seconds: number) {
@@ -29,10 +31,26 @@ export function RestTimer({
   onReset: () => void;
 }) {
   const options = REST_STEPS.includes(duration) ? REST_STEPS : [...REST_STEPS, duration].sort((a, b) => a - b);
+  const [stickyTop, setStickyTop] = useState(124);
+
+  useEffect(() => {
+    const header = document.getElementById("app-header");
+    if (!header) return;
+    const update = () => setStickyTop(Math.ceil(header.getBoundingClientRect().height) + 8);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   return (
     <section
-      className={`sticky top-2 z-20 space-y-3 rounded-[24px] border p-4 shadow-sm ${done ? "border-[#2f6f4e] bg-[#e5f3ea]" : "border-line bg-white"}`}
+      className={`sticky z-20 space-y-3 rounded-[24px] border p-4 shadow-sm ${done ? "border-[#2f6f4e] bg-[#e5f3ea]" : "border-line bg-white"}`}
+      style={{ top: stickyTop }}
       aria-live="polite"
     >
       <div className="flex items-end justify-between gap-3">
@@ -77,20 +95,39 @@ export function RestTimer({
   );
 }
 
-export function playRestChime() {
+export function playRestChime(sound = "chime") {
+  if (sound === "silent") return;
   const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return;
   const context = new AudioContextClass();
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.value = 880;
-  gain.gain.setValueAtTime(0.0001, context.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.35);
-  oscillator.connect(gain);
-  gain.connect(context.destination);
-  oscillator.start();
-  oscillator.stop(context.currentTime + 0.36);
-  oscillator.onended = () => void context.close();
+  const now = context.currentTime;
+
+  function tone(frequency: number, start: number, duration: number, type: OscillatorType, peak: number) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, now + start);
+    gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + start + duration);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(now + start);
+    oscillator.stop(now + start + duration + 0.02);
+  }
+
+  if (sound === "bell") {
+    tone(660, 0, 0.7, "triangle", 0.09);
+    tone(990, 0.02, 0.55, "sine", 0.04);
+  } else if (sound === "double") {
+    tone(740, 0, 0.18, "sine", 0.08);
+    tone(740, 0.24, 0.22, "sine", 0.08);
+  } else if (sound === "pulse") {
+    tone(220, 0, 0.28, "sine", 0.1);
+    tone(196, 0.32, 0.34, "sine", 0.08);
+  } else {
+    tone(880, 0, 0.35, "sine", 0.08);
+  }
+
+  window.setTimeout(() => void context.close(), 900);
 }

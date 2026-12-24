@@ -15,6 +15,7 @@ import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
 import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
+import { normalizeRestTimerSound } from "@/lib/rest-sounds";
 import {
   CLIENT_COOKIE,
   clearSessionCookie,
@@ -742,7 +743,20 @@ async function getMe(viewer: Viewer) {
   });
 }
 
+async function restTimerSoundFor(viewer: Viewer) {
+  const row = await sqlOne<{ rest_timer_sound: string }>(
+    "select rest_timer_sound from viewer_prefs where viewer_sub = $1 and scope = $2",
+    [viewer.sub, viewer.scope],
+  );
+  return normalizeRestTimerSound(row?.rest_timer_sound);
+}
+
 async function ensurePrefs(viewer: Viewer) {
+  const prefs = await loadPrefs(viewer);
+  return { ...prefs, rest_timer_sound: await restTimerSoundFor(viewer) };
+}
+
+async function loadPrefs(viewer: Viewer) {
   if (viewer.kind === "client" && viewer.clientId) {
     const existing = await sqlOne<{ view_mode: string; active_client_id: string | null }>(
       "select view_mode, active_client_id from viewer_prefs where viewer_sub = $1 and scope = $2",
@@ -800,8 +814,16 @@ async function ensurePrefs(viewer: Viewer) {
 }
 
 async function savePrefs(viewer: Viewer, body: Record<string, unknown>) {
-  if (viewer.kind === "client") return getMe(viewer);
   await ensurePrefs(viewer);
+  if (body.rest_timer_sound !== undefined) {
+    const sound = normalizeRestTimerSound(body.rest_timer_sound);
+    if (String(body.rest_timer_sound) !== sound) return badRequest("Choose a rest timer sound");
+    await sql(
+      "update viewer_prefs set rest_timer_sound = $1 where viewer_sub = $2 and scope = $3",
+      [sound, viewer.sub, viewer.scope],
+    );
+  }
+  if (viewer.kind === "client") return getMe(viewer);
   const viewMode = str(body.view_mode);
   const clientId = str(body.active_client_id);
   if (viewMode && viewMode !== "coach" && viewMode !== "client") {
@@ -811,13 +833,15 @@ async function savePrefs(viewer: Viewer, body: Record<string, unknown>) {
     const client = await clientInScope(viewer, clientId);
     if (!client) return notFound("Client not found");
   }
-  await sql(
-    `update viewer_prefs
-     set view_mode = coalesce(nullif($1, ''), view_mode),
-         active_client_id = coalesce(nullif($2, '')::uuid, active_client_id)
-     where viewer_sub = $3 and scope = $4`,
-    [viewMode, clientId, viewer.sub, viewer.scope],
-  );
+  if (viewMode || clientId) {
+    await sql(
+      `update viewer_prefs
+       set view_mode = coalesce(nullif($1, ''), view_mode),
+           active_client_id = coalesce(nullif($2, '')::uuid, active_client_id)
+       where viewer_sub = $3 and scope = $4`,
+      [viewMode, clientId, viewer.sub, viewer.scope],
+    );
+  }
   return getMe(viewer);
 }
 
@@ -2981,10 +3005,17 @@ async function startSession(viewer: Viewer, body: Record<string, unknown>) {
     [clientId, workoutId],
   );
   if (existing) return getSession(viewer, String(existing.id));
+  const previousNote = await sqlOne<{ notes: string }>(
+    `select notes from workout_sessions
+     where client_id = $1 and workout_id = $2 and btrim(notes) <> ''
+     order by coalesce(completed_at, started_at) desc
+     limit 1`,
+    [clientId, workoutId],
+  );
   const id = randomUUID();
   await sql(
-    "insert into workout_sessions (id, client_id, workout_id, status) values ($1,$2,$3,'in_progress')",
-    [id, clientId, workoutId],
+    "insert into workout_sessions (id, client_id, workout_id, status, notes, notes_notified) values ($1,$2,$3,'in_progress',$4,$4)",
+    [id, clientId, workoutId, previousNote?.notes ?? ""],
   );
   await applyPreviewSubstitutions(clientId, workoutId, id);
   return getSession(viewer, id);
@@ -3278,7 +3309,14 @@ async function getSession(viewer: Viewer, sessionId: string) {
       completed: true,
     })),
   );
-  return json({ session, exercises: withHistory, logs, previousLogs });
+  const previousNote = await sqlOne<{ notes: string }>(
+    `select notes from workout_sessions
+     where client_id = $1 and workout_id = $2 and id <> $3 and btrim(notes) <> ''
+     order by started_at desc
+     limit 1`,
+    [session.client_id, session.workout_id, sessionId],
+  );
+  return json({ session, exercises: withHistory, logs, previousLogs, previous_note: previousNote?.notes ?? "" });
 }
 
 async function withSessionSubstitutions(sessions: Record<string, unknown>[]) {
@@ -3503,7 +3541,9 @@ async function updateSession(viewer: Viewer, sessionId: string, body: Record<str
     return json({ error: "You can only edit your own workout logs" }, 403);
   }
   if (typeof body.notes === "string") {
-    await sql("update workout_sessions set notes = $2 where id = $1", [sessionId, body.notes.slice(0, 2000)]);
+    const notes = body.notes.slice(0, 2000);
+    await sql("update workout_sessions set notes = $2 where id = $1", [sessionId, notes]);
+    await notifyTrainerOfWorkoutNote(session.client_id, sessionId, notes);
   }
   if (body.status === "completed") {
     await sql(
@@ -3514,6 +3554,32 @@ async function updateSession(viewer: Viewer, sessionId: string, body: Record<str
     );
   }
   return getSession(viewer, sessionId);
+}
+
+async function notifyTrainerOfWorkoutNote(clientId: string, sessionId: string, notes: string) {
+  const trimmed = notes.trim();
+  if (!trimmed) return;
+  const session = await sqlOne<{ notes_notified: string; workout_name: string; coach_id: string | null; client_name: string }>(
+    `select s.notes_notified, w.name as workout_name, c.coach_id, c.name as client_name
+     from workout_sessions s
+     join workouts w on w.id = s.workout_id
+     join clients c on c.id = s.client_id
+     where s.id = $1 and s.client_id = $2`,
+    [sessionId, clientId],
+  );
+  if (!session?.coach_id || session.notes_notified.trim() === trimmed) return;
+  await sql(
+    `insert into messages (id, client_id, coach_id, sender_role, sender_name, body)
+     values ($1,$2,$3,'client',$4,$5)`,
+    [
+      randomUUID(),
+      clientId,
+      session.coach_id,
+      session.client_name,
+      `Workout note · ${session.workout_name}: ${trimmed}`,
+    ],
+  );
+  await sql("update workout_sessions set notes_notified = $2 where id = $1", [sessionId, trimmed]);
 }
 
 async function discardSession(viewer: Viewer, sessionId: string) {

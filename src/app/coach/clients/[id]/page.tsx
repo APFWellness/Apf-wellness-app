@@ -43,6 +43,7 @@ type ClientDetail = {
     status: string;
     started_at: string;
     week_number: number;
+    notes?: string;
     substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
   }[];
 };
@@ -213,6 +214,7 @@ export default function CoachClientPage() {
               <div>
                 <p className="font-bold">{session.workout_name}</p>
                 <p className="text-sm text-muted">Week {session.week_number} · {new Date(session.started_at).toLocaleString()}</p>
+                {session.notes ? <p className="text-sm">Note: {session.notes}</p> : null}
                 {(session.substitutions ?? []).map((swap) => (
                   <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">
                     {swap.substitute_exercise_name} (Substituted for {swap.original_exercise_name})

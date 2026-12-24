@@ -2,6 +2,7 @@
 
 import { ClientProfileForm } from "@/components/client-profile";
 import { NotificationToggle } from "@/components/notification-toggle";
+import { RestSoundPicker } from "@/components/rest-sound-picker";
 import { useSession } from "@/components/session";
 
 export default function ClientProfilePage() {
@@ -16,6 +17,7 @@ export default function ClientProfilePage() {
         <h1 className="display text-4xl">Profile</h1>
       </div>
       <NotificationToggle />
+      <RestSoundPicker />
       <ClientProfileForm clientId={clientId} />
     </div>
   );

@@ -58,7 +58,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-cream text-ink">
-      <header className="sticky top-0 z-30 border-b border-[#2a2a2a] bg-charcoal text-white">
+      <header id="app-header" className="sticky top-0 z-30 border-b border-[#2a2a2a] bg-charcoal text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link href={clientMode ? "/client" : "/coach"} className="min-w-0">
             <p className="display text-lg leading-none">APF Wellness</p>

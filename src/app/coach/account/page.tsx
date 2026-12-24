@@ -2,6 +2,7 @@
 
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { NotificationToggle } from "@/components/notification-toggle";
+import { RestSoundPicker } from "@/components/rest-sound-picker";
 import { useSession } from "@/components/session";
 
 export default function CoachAccountPage() {
@@ -14,6 +15,7 @@ export default function CoachAccountPage() {
         <p className="mt-2 text-sm text-muted">{me?.viewer.name}</p>
       </div>
       <NotificationToggle />
+      <RestSoundPicker />
       <ChangePasswordForm />
     </div>
   );
