@@ -531,6 +531,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "custom-measurements" && (method === "GET" || method === "POST")) return true;
   if (a === "photos") return true;
   if (a === "messages") return true;
+  if (a === "friends") return true;
   if (a === "media" && method === "POST") return true;
   return false;
 }
@@ -671,6 +672,16 @@ async function route(
   if (a === "messages" && b === "threads" && d === "read" && method === "POST") return markThreadRead(viewer, c);
   if (a === "messages" && !b && method === "GET") return getMessages(viewer, url);
   if (a === "messages" && !b && method === "POST") return sendMessage(viewer, body);
+  if (a === "friends" && !b && method === "GET") return listFriends(viewer);
+  if (a === "friends" && b === "search" && method === "GET") return searchFriendClients(viewer, url);
+  if (a === "friends" && b === "requests" && !c && method === "POST") return sendFriendRequest(viewer, body);
+  if (a === "friends" && b === "requests" && c && d === "accept" && method === "POST") return respondFriendRequest(viewer, c, "accept");
+  if (a === "friends" && b === "requests" && c && d === "decline" && method === "POST") return respondFriendRequest(viewer, c, "decline");
+  if (a === "friends" && b === "requests" && c && !d && method === "DELETE") return cancelFriendRequest(viewer, c);
+  if (a === "friends" && b && c === "messages" && method === "GET") return getFriendMessages(viewer, b);
+  if (a === "friends" && b && c === "messages" && method === "POST") return sendFriendMessage(viewer, b, body);
+  if (a === "friends" && b && c === "read" && method === "POST") return markFriendThreadRead(viewer, b);
+  if (a === "friends" && b && !c && method === "DELETE") return removeFriend(viewer, b);
 
   if (a === "checkout" && b === "quote" && method === "POST") return quoteCheckout(body);
   if (a === "checkout" && b === "complete" && method === "POST") return completeCheckout(viewer, body);
@@ -5610,21 +5621,37 @@ async function getUnreadMessages(viewer: Viewer) {
        order by m.created_at desc`,
       [clientId, viewer.sub],
     );
-    const latest = rows[0] ?? null;
+    const friendUnread = await friendUnreadFor(clientId);
+    const pending = await pendingFriendRequestCount(clientId);
+    const coachLatest = rows[0] ?? null;
+    const friendLatest = friendUnread[0] ?? null;
+    const latestFriendIsNewer =
+      friendLatest && (!coachLatest || String(friendLatest.created_at) > String(coachLatest.created_at));
+    const unread = rows.length + friendUnread.length + pending;
     return json({
-      unread: rows.length,
+      unread,
+      pending_requests: pending,
       threads: rows.length
-        ? [{ client_id: clientId, name: latest?.sender_name ?? "Coach", unread: rows.length, preview: latest?.body ?? "" }]
+        ? [{ client_id: clientId, name: coachLatest?.sender_name ?? "Coach", unread: rows.length, preview: coachLatest?.body ?? "" }]
         : [],
-      latest: latest
+      latest: latestFriendIsNewer
         ? {
-            message_id: latest.id,
+            message_id: friendLatest.id,
             client_id: clientId,
-            name: latest.sender_name,
-            preview: latest.body.slice(0, 140),
-            created_at: latest.created_at,
+            friend_id: friendLatest.friend_id,
+            name: friendLatest.name,
+            preview: friendLatest.preview,
+            created_at: friendLatest.created_at,
           }
-        : null,
+        : coachLatest
+          ? {
+              message_id: coachLatest.id,
+              client_id: clientId,
+              name: coachLatest.sender_name,
+              preview: coachLatest.body.slice(0, 140),
+              created_at: coachLatest.created_at,
+            }
+          : null,
     });
   }
 
@@ -5699,6 +5726,256 @@ async function sendMessage(viewer: Viewer, body: Record<string, unknown>) {
     ],
   );
   return json({ ok: true });
+}
+
+function clientOnly(viewer: Viewer) {
+  if (viewer.kind !== "client" || !viewer.clientId) return json({ error: "Client access required" }, 403);
+  return null;
+}
+
+type FriendCard = {
+  id: string;
+  friendship_id: string;
+  name: string;
+  avatar_media_id: string | null;
+};
+
+async function listFriends(viewer: Viewer) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const clientId = viewer.clientId!;
+  const friends = await sql<FriendCard & { unread: string }>(
+    `select c.id, f.id as friendship_id, c.name, c.avatar_media_id,
+            (select count(*)::text from friend_messages m
+              left join friend_thread_reads r on r.friendship_id = f.id and r.client_id = $1
+              where m.friendship_id = f.id and m.sender_client_id <> $1
+                and (r.last_read_at is null or m.created_at > r.last_read_at)) as unread
+     from client_friendships f
+     join clients c on c.id = case when f.requester_id = $1 then f.addressee_id else f.requester_id end
+     where f.scope = $2 and f.status = 'accepted' and (f.requester_id = $1 or f.addressee_id = $1)
+     order by c.name`,
+    [clientId, viewer.scope],
+  );
+  const incoming = await sql<FriendCard>(
+    `select c.id, f.id as friendship_id, c.name, c.avatar_media_id
+     from client_friendships f
+     join clients c on c.id = f.requester_id
+     where f.scope = $2 and f.status = 'pending' and f.addressee_id = $1
+     order by f.created_at desc`,
+    [clientId, viewer.scope],
+  );
+  const outgoing = await sql<FriendCard>(
+    `select c.id, f.id as friendship_id, c.name, c.avatar_media_id
+     from client_friendships f
+     join clients c on c.id = f.addressee_id
+     where f.scope = $2 and f.status = 'pending' and f.requester_id = $1
+     order by f.created_at desc`,
+    [clientId, viewer.scope],
+  );
+  return json({
+    friends: friends.map((row) => ({ ...row, unread: Number(row.unread) })),
+    incoming,
+    outgoing,
+    pending_requests: incoming.length,
+  });
+}
+
+async function searchFriendClients(viewer: Viewer, url: URL) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const q = (url.searchParams.get("q") ?? "").trim();
+  const rows = await sql<{ id: string; name: string; avatar_media_id: string | null; status: string | null; requester_id: string | null }>(
+    `select c.id, c.name, c.avatar_media_id, f.status, f.requester_id
+     from clients c
+     left join client_friendships f
+       on f.scope = c.scope
+      and least(f.requester_id, f.addressee_id) = least(c.id, $1::uuid)
+      and greatest(f.requester_id, f.addressee_id) = greatest(c.id, $1::uuid)
+     where c.scope = $2 and c.id <> $1
+       and ($3 = '' or c.name ilike $4)
+     order by c.name
+     limit 30`,
+    [viewer.clientId, viewer.scope, q, `%${q}%`],
+  );
+  return json(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      avatar_media_id: row.avatar_media_id,
+      relationship:
+        row.status === "accepted"
+          ? "friends"
+          : row.status === "pending" && row.requester_id === viewer.clientId
+            ? "outgoing"
+            : row.status === "pending"
+              ? "incoming"
+              : "none",
+    })),
+  );
+}
+
+async function sendFriendRequest(viewer: Viewer, body: Record<string, unknown>) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const clientId = viewer.clientId!;
+  const otherId = str(body.client_id);
+  if (!otherId) return badRequest("Choose a client");
+  if (otherId === clientId) return badRequest("You cannot send a friend request to yourself");
+  const other = await sqlOne<{ id: string }>("select id from clients where id = $1 and scope = $2", [otherId, viewer.scope]);
+  if (!other) return notFound("Client not found");
+  const existing = await sqlOne<{ id: string; requester_id: string; status: string }>(
+    `select id, requester_id, status from client_friendships
+     where scope = $1
+       and least(requester_id, addressee_id) = least($2::uuid, $3::uuid)
+       and greatest(requester_id, addressee_id) = greatest($2::uuid, $3::uuid)`,
+    [viewer.scope, clientId, otherId],
+  );
+  if (existing?.status === "accepted") return badRequest("You are already friends");
+  if (existing?.status === "pending" && existing.requester_id === clientId) return badRequest("Friend request already sent");
+  if (existing?.status === "pending" && existing.requester_id === otherId) {
+    await sql("update client_friendships set status = 'accepted', responded_at = now() where id = $1", [existing.id]);
+    return json({ id: existing.id, status: "accepted" });
+  }
+  const id = randomUUID();
+  await sql(
+    `insert into client_friendships (id, scope, requester_id, addressee_id, status)
+     values ($1,$2,$3,$4,'pending')`,
+    [id, viewer.scope, clientId, otherId],
+  );
+  return json({ id, status: "pending" }, 201);
+}
+
+async function friendshipForClient(viewer: Viewer, friendshipId: string) {
+  return sqlOne<{ id: string; requester_id: string; addressee_id: string; status: string }>(
+    `select id, requester_id, addressee_id, status from client_friendships
+     where id = $1 and scope = $2 and (requester_id = $3 or addressee_id = $3)`,
+    [friendshipId, viewer.scope, viewer.clientId],
+  );
+}
+
+async function respondFriendRequest(viewer: Viewer, friendshipId: string, action: "accept" | "decline") {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const row = await friendshipForClient(viewer, friendshipId);
+  if (!row || row.status !== "pending" || row.addressee_id !== viewer.clientId) return notFound("Friend request not found");
+  if (action === "decline") {
+    await sql("delete from client_friendships where id = $1", [friendshipId]);
+    return json({ ok: true });
+  }
+  await sql("update client_friendships set status = 'accepted', responded_at = now() where id = $1", [friendshipId]);
+  return json({ ok: true, status: "accepted" });
+}
+
+async function cancelFriendRequest(viewer: Viewer, friendshipId: string) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const row = await friendshipForClient(viewer, friendshipId);
+  if (!row || row.status !== "pending" || row.requester_id !== viewer.clientId) return notFound("Friend request not found");
+  await sql("delete from client_friendships where id = $1", [friendshipId]);
+  return json({ ok: true });
+}
+
+async function acceptedFriendship(viewer: Viewer, friendId: string) {
+  if (!viewer.clientId || friendId === viewer.clientId) return null;
+  return sqlOne<{ id: string; name: string; avatar_media_id: string | null }>(
+    `select f.id, c.name, c.avatar_media_id
+     from client_friendships f
+     join clients c on c.id = $2
+     where f.scope = $3 and f.status = 'accepted'
+       and least(f.requester_id, f.addressee_id) = least($1::uuid, $2::uuid)
+       and greatest(f.requester_id, f.addressee_id) = greatest($1::uuid, $2::uuid)`,
+    [viewer.clientId, friendId, viewer.scope],
+  );
+}
+
+async function getFriendMessages(viewer: Viewer, friendId: string) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const friendship = await acceptedFriendship(viewer, friendId);
+  if (!friendship) return json({ error: "You can only chat with accepted friends" }, 403);
+  await markFriendRead(viewer.clientId!, friendship.id);
+  const messages = await sql<{ id: string; sender_client_id: string; body: string; created_at: string; sender_name: string }>(
+    `select m.id, m.sender_client_id, m.body, m.created_at, c.name as sender_name
+     from friend_messages m
+     join clients c on c.id = m.sender_client_id
+     where m.friendship_id = $1
+     order by m.created_at`,
+    [friendship.id],
+  );
+  return json({
+    friend: { id: friendId, name: friendship.name, avatar_media_id: friendship.avatar_media_id },
+    messages: messages.map((message) => ({
+      ...message,
+      mine: message.sender_client_id === viewer.clientId,
+    })),
+  });
+}
+
+async function sendFriendMessage(viewer: Viewer, friendId: string, body: Record<string, unknown>) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const friendship = await acceptedFriendship(viewer, friendId);
+  if (!friendship) return json({ error: "You can only chat with accepted friends" }, 403);
+  const text = str(body.body);
+  if (!text) return badRequest("Message cannot be empty");
+  if (text.length > 4000) return badRequest("Message is too long");
+  await sql(
+    `insert into friend_messages (id, friendship_id, sender_client_id, body)
+     values ($1,$2,$3,$4)`,
+    [randomUUID(), friendship.id, viewer.clientId, text],
+  );
+  return json({ ok: true });
+}
+
+async function markFriendRead(clientId: string, friendshipId: string) {
+  await sql(
+    `insert into friend_thread_reads (client_id, friendship_id, last_read_at)
+     values ($1,$2, now())
+     on conflict (client_id, friendship_id) do update set last_read_at = now()`,
+    [clientId, friendshipId],
+  );
+}
+
+async function markFriendThreadRead(viewer: Viewer, friendId: string) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const friendship = await acceptedFriendship(viewer, friendId);
+  if (!friendship) return json({ error: "You can only chat with accepted friends" }, 403);
+  await markFriendRead(viewer.clientId!, friendship.id);
+  return json({ ok: true });
+}
+
+async function removeFriend(viewer: Viewer, friendId: string) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const friendship = await acceptedFriendship(viewer, friendId);
+  if (!friendship) return notFound("Friend not found");
+  await sql("delete from client_friendships where id = $1", [friendship.id]);
+  return json({ ok: true });
+}
+
+async function pendingFriendRequestCount(clientId: string) {
+  const row = await sqlOne<{ n: string }>(
+    "select count(*)::text as n from client_friendships where addressee_id = $1 and status = 'pending'",
+    [clientId],
+  );
+  return Number(row?.n ?? 0);
+}
+
+async function friendUnreadFor(clientId: string) {
+  return sql<{ id: string; friend_id: string; name: string; preview: string; created_at: string; unread: number }>(
+    `select m.id, c.id as friend_id, c.name, m.body as preview, m.created_at,
+            count(*) over (partition by f.id)::int as unread
+     from client_friendships f
+     join clients c on c.id = case when f.requester_id = $1 then f.addressee_id else f.requester_id end
+     join friend_messages m on m.friendship_id = f.id and m.sender_client_id <> $1
+     left join friend_thread_reads r on r.friendship_id = f.id and r.client_id = $1
+     where f.status = 'accepted'
+       and (f.requester_id = $1 or f.addressee_id = $1)
+       and (r.last_read_at is null or m.created_at > r.last_read_at)
+     order by m.created_at desc`,
+    [clientId],
+  );
 }
 
 function quoteCheckout(body: Record<string, unknown>) {

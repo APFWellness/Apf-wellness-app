@@ -8,7 +8,7 @@ import { useSession } from "@/components/session";
 
 type UnreadPayload = {
   unread: number;
-  latest: { message_id: string; client_id: string; name: string; preview: string } | null;
+  latest: { message_id: string; client_id: string; friend_id?: string; name: string; preview: string } | null;
 };
 
 export function useUnreadCount() {
@@ -46,8 +46,9 @@ export function MessageAlerts() {
           return;
         }
         const viewingCoachThread = pathname.startsWith("/coach/messages") && (search.get("client") || "") === latest.client_id;
-        const viewingClientThread = pathname.startsWith("/client/messages");
-        const viewing = viewingCoachThread || viewingClientThread;
+        const viewingClientThread = pathname.startsWith("/client/messages") && !latest.friend_id && !search.get("friend");
+        const viewingFriendThread = pathname.startsWith("/client/messages") && Boolean(latest.friend_id) && search.get("friend") === latest.friend_id;
+        const viewing = viewingCoachThread || viewingClientThread || viewingFriendThread;
         if (viewing) {
           seen.current = latest.message_id;
           setBanner(null);
@@ -62,7 +63,13 @@ export function MessageAlerts() {
             });
             note.onclick = () => {
               window.focus();
-              router.push(me?.viewer.kind === "client" ? "/client/messages" : `/coach/messages?client=${latest.client_id}`);
+              router.push(
+                me?.viewer.kind === "client"
+                  ? latest.friend_id
+                    ? `/client/messages?friend=${latest.friend_id}`
+                    : "/client/messages"
+                  : `/coach/messages?client=${latest.client_id}`,
+              );
               note.close();
             };
           }
@@ -89,7 +96,12 @@ export function MessageAlerts() {
   }, [me, pathname, router, search]);
 
   if (!banner) return null;
-  const href = me?.viewer.kind === "client" ? "/client/messages" : `/coach/messages?client=${banner.client_id}`;
+  const href =
+    me?.viewer.kind === "client"
+      ? banner.friend_id
+        ? `/client/messages?friend=${banner.friend_id}`
+        : "/client/messages"
+      : `/coach/messages?client=${banner.client_id}`;
 
   return (
     <button
