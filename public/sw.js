@@ -1,4 +1,4 @@
-const CACHE = "apf-wellness-v2";
+const CACHE = "apf-wellness-v3";
 const PRECACHE = [
   "/",
   "/manifest.webmanifest",
@@ -6,6 +6,8 @@ const PRECACHE = [
   "/icons/apf-elite-logo-512.png",
   "/icons/apf-elite-logo-180.png",
   "/icons/apf-elite-logo-maskable-512.png",
+  "/sounds/get-back-to-work.mp3",
+  "/sounds/rest-is-over.mp3",
 ];
 
 self.addEventListener("install", (event) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+export { playRestChime, unlockRestAudio } from "@/lib/rest-audio";
 
 const REST_STEPS = Array.from({ length: 30 }, (_, index) => (index + 1) * 10);
 
@@ -95,39 +96,3 @@ export function RestTimer({
   );
 }
 
-export function playRestChime(sound = "chime") {
-  if (sound === "silent") return;
-  const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioContextClass) return;
-  const context = new AudioContextClass();
-  const now = context.currentTime;
-
-  function tone(frequency: number, start: number, duration: number, type: OscillatorType, peak: number) {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, now + start);
-    gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + start + duration);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(now + start);
-    oscillator.stop(now + start + duration + 0.02);
-  }
-
-  if (sound === "bell") {
-    tone(660, 0, 0.7, "triangle", 0.09);
-    tone(990, 0.02, 0.55, "sine", 0.04);
-  } else if (sound === "double") {
-    tone(740, 0, 0.18, "sine", 0.08);
-    tone(740, 0.24, 0.22, "sine", 0.08);
-  } else if (sound === "pulse") {
-    tone(220, 0, 0.28, "sine", 0.1);
-    tone(196, 0.32, 0.34, "sine", 0.08);
-  } else {
-    tone(880, 0, 0.35, "sine", 0.08);
-  }
-
-  window.setTimeout(() => void context.close(), 900);
-}

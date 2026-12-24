@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { formatRest, playRestChime, RestTimer } from "@/components/rest-timer";
+import { formatRest, playRestChime, RestTimer, unlockRestAudio } from "@/components/rest-timer";
 import { SubstituteExerciseModal } from "@/components/substitute-exercise-modal";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
@@ -433,6 +433,7 @@ function WorkoutPlayer({
 
   function startRest(seconds = restLeft || restDuration, key: string | null = null) {
     const next = Math.max(1, Math.round(seconds));
+    void unlockRestAudio();
     setRestDuration(Math.max(10, Math.min(300, next)));
     setRestLeft(next);
     setRestDone(false);
