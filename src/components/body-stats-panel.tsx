@@ -94,6 +94,19 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
   const latest = visible.at(-1) ?? null;
   const starting = visible[0] ?? null;
   const change = latest && starting ? latest.value - starting.value : null;
+  const currentMeasurements = useMemo(() => {
+    if (selected.key.startsWith("extra:")) {
+      const point = allPoints.at(-1);
+      return point ? [{ label: selected.label, value: `${formatValue(point.value, selected.unit)} · ${formatStudioDate(point.date)}` }] : [];
+    }
+    const latestRow = [...stats].reverse().find((row) => MEASURES.some(([key]) => row[key] !== null && row[key] !== undefined));
+    if (!latestRow) return [];
+    return MEASURES.flatMap(([key, label, unit]) => {
+      const value = latestRow[key];
+      if (value === null || value === undefined) return [];
+      return [{ label, value: `${formatValue(Number(value), unit)} · ${formatStudioDate(dateOnly(latestRow.logged_on))}` }];
+    });
+  }, [allPoints, selected.key, selected.label, selected.unit, stats]);
 
   return (
     <div className="space-y-4">
@@ -140,13 +153,30 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
           <Summary label="Change" value={formatChange(change, selected.unit)} />
         </div>
         <MeasurementChart points={visible} unit={selected.unit} active={active} onActive={setActive} />
-        <CollapsibleHistory title="Body Stat History" count={visible.length}>
-          {[...visible].reverse().map((point, index, rows) => {
+        <CollapsibleHistory title="Body Stat History" count={allPoints.length}>
+          {currentMeasurements.length > 0 ? (
+            <div className="rounded-2xl border border-[#e7e0d6] bg-white p-3">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Current measurements</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {currentMeasurements.map((item) => (
+                  <div key={item.label} className="flex items-center justify-between rounded-2xl bg-cream px-3 py-2 text-sm">
+                    <span className="font-bold">{item.label}</span>
+                    <span>{item.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {[...allPoints].reverse().map((point, index, rows) => {
             const previous = rows[index + 1];
             const delta = previous ? point.value - previous.value : null;
+            const current = index === 0;
             return (
               <div key={`${point.date}-${point.value}`} className="flex items-center justify-between rounded-2xl bg-cream px-3 py-2 text-sm">
-                <span className="font-bold">{formatStudioDate(point.date)}</span>
+                <span className="font-bold">
+                  {current ? "Current · " : ""}
+                  {formatStudioDate(point.date)}
+                </span>
                 <span>
                   {formatValue(point.value, selected.unit)}
                   {delta !== null ? ` · ${formatChange(delta, selected.unit)}` : ""}
@@ -154,7 +184,7 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
               </div>
             );
           })}
-          {visible.length === 0 && <p className="text-sm text-muted">No entries for this measurement in the selected range.</p>}
+          {allPoints.length === 0 && <p className="text-sm text-muted">No entries for this measurement yet.</p>}
         </CollapsibleHistory>
       </section>
 

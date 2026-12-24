@@ -139,7 +139,10 @@ export function TrainerMeasurementsPanel({ clientId }: { clientId: string }) {
             <article key={entry.id} className="card space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="display text-2xl">{shortDate(entry.logged_on)}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="display text-2xl">{shortDate(entry.logged_on)}</h3>
+                    {index === 0 ? <span className="chip bg-cream">Current</span> : null}
+                  </div>
                   <p className="text-sm text-muted">Recorded by {entry.recorded_by_name}</p>
                 </div>
                 <div className="flex gap-2">

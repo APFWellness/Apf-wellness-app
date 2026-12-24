@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CollapsibleHistory } from "@/components/collapsible-history";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 
@@ -91,10 +92,15 @@ export function CustomMeasurements() {
         return (
           <div key={name} className="rounded-2xl bg-cream p-3">
             <p className="font-bold">{name} · {latest ? `${latest.value} ${latest.unit}` : "—"}</p>
-            <div className="mt-2 space-y-1 text-sm text-muted">
-              {[...history].reverse().map((row) => (
-                <p key={row.id}>{formatStudioDate(row.logged_on)} · {row.value} {row.unit}</p>
-              ))}
+            <div className="mt-2">
+              <CollapsibleHistory title={name} count={history.length}>
+                {[...history].reverse().map((row, index) => (
+                  <p key={row.id} className="text-sm text-muted">
+                    {index === 0 ? "Current · " : ""}
+                    {formatStudioDate(row.logged_on)} · {row.value} {row.unit}
+                  </p>
+                ))}
+              </CollapsibleHistory>
             </div>
           </div>
         );
