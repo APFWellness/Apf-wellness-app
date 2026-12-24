@@ -128,7 +128,7 @@ export default function CoachCheckInCalendarPage() {
                 <p className="text-xs font-bold">{Number(date.slice(8))}</p>
                 <div className="mt-1 space-y-1">
                   {items.slice(0, 3).map((item) => (
-                    <p key={`${item.series_id}-${item.scheduled_on}`} className="truncate text-[11px] font-bold">
+                    <p key={`${item.series_id}-${item.scheduled_on}`} className="text-[10px] font-bold leading-tight">
                       {item.client_name}
                     </p>
                   ))}
