@@ -19,6 +19,7 @@ type RosterClient = {
   food_days: number;
   habits_done: number;
   unread: number;
+  status?: string;
 };
 
 export default function CoachRosterPage() {
@@ -27,6 +28,7 @@ export default function CoachRosterPage() {
   const [trainers, setTrainers] = useState<{ id: string; name: string; role: string }[]>([]);
   const [manager, setManager] = useState(false);
   const [trainerFilter, setTrainerFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("active");
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
@@ -35,8 +37,11 @@ export default function CoachRosterPage() {
   const [copied, setCopied] = useState(false);
   const [invitingId, setInvitingId] = useState("");
 
-  async function load(filter = trainerFilter) {
-    const query = filter && filter !== "all" ? `?trainer=${encodeURIComponent(filter)}` : "";
+  async function load(filter = trainerFilter, status = statusFilter) {
+    const params = new URLSearchParams();
+    if (filter && filter !== "all") params.set("trainer", filter);
+    params.set("status", status);
+    const query = `?${params.toString()}`;
     const data = await api<{
       roster: RosterClient[];
       trainers?: { id: string; name: string; role: string }[];
@@ -50,8 +55,8 @@ export default function CoachRosterPage() {
   }
 
   useEffect(() => {
-    void load(trainerFilter).catch((err: Error) => setError(err.message));
-  }, [trainerFilter]);
+    void load(trainerFilter, statusFilter).catch((err: Error) => setError(err.message));
+  }, [trainerFilter, statusFilter]);
 
   async function openInvite(client: RosterClient) {
     setInviteError("");
@@ -138,6 +143,14 @@ export default function CoachRosterPage() {
           </div>
         </div>
       )}
+      <label className="grid gap-1 text-sm font-bold">
+        Client status
+        <select className="field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="all">All clients</option>
+        </select>
+      </label>
       {manager && (
         <label className="grid gap-1 text-sm font-bold">
           Filter by Trainer
@@ -184,6 +197,7 @@ export default function CoachRosterPage() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="display text-2xl">{client.name}</h2>
+                  {client.status === "inactive" ? <span className="chip bg-cream">Inactive</span> : null}
                   <Link
                     className="btn btn-ghost min-h-11 px-3 text-sm"
                     href={`/coach/clients/${client.id}?tab=profile`}

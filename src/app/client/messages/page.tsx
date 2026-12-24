@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
 import { NotificationToggle } from "@/components/notification-toggle";
 import { FriendAvatar } from "@/components/friend-avatar";
+import { GroupChatPanel } from "@/components/group-chat-panel";
 
 type Message = { id: string; sender_role: string; sender_name: string; body: string };
 type FriendMessage = { id: string; sender_name: string; body: string; mine: boolean };
@@ -32,7 +33,8 @@ function ClientChat() {
   const search = useSearchParams();
   const clientId = me?.prefs.active_client_id;
   const friendId = search.get("friend") || "";
-  const tab = search.get("tab") === "friends" || friendId ? "friends" : "coach";
+  const tab = search.get("tab") === "friends" || friendId ? "friends" : search.get("tab") === "group" ? "group" : "coach";
+  const [group, setGroup] = useState<{ id: string; name: string; unread: number } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [coach, setCoach] = useState("your coach");
   const [text, setText] = useState("");
@@ -78,8 +80,12 @@ function ClientChat() {
     let cancelled = false;
     async function load() {
       try {
+        const groups = await api<{ threads: { id: string; name: string; unread: number }[] }>("/api/group-threads");
+        if (!cancelled) setGroup(groups.threads[0] ?? null);
         if (tab === "coach") await loadCoach();
-        else {
+        else if (tab === "group") {
+          await refreshBadge();
+        } else {
           await loadFriends();
           if (friendId) await loadFriendThread(friendId);
         }
@@ -141,10 +147,17 @@ function ClientChat() {
         <button className={`btn ${tab === "friends" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => router.push("/client/messages?tab=friends")}>
           Friends{incoming.length ? ` · ${incoming.length}` : ""}
         </button>
+        {group ? (
+          <button className={`btn ${tab === "group" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => router.push("/client/messages?tab=group")}>
+            Group{group.unread ? ` · ${group.unread}` : ""}
+          </button>
+        ) : null}
       </div>
       {error ? <p className="text-sm font-bold text-[#9b2c2c]">{error}</p> : null}
 
-      {tab === "coach" ? (
+      {tab === "group" && group ? (
+        <GroupChatPanel threadId={group.id} title={group.name} />
+      ) : tab === "coach" ? (
         <div className="card flex min-h-[70dvh] flex-col p-4">
           <div className="flex items-start justify-between gap-2">
             <div>

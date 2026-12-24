@@ -14,6 +14,7 @@ type Account = {
   password_set: boolean;
   client_id?: string;
   assigned_trainer_id?: string | null;
+  status?: string;
 };
 
 export default function AccessPage() {
@@ -153,6 +154,10 @@ export default function AccessPage() {
           });
           await load();
         }}
+        onAccess={async (clientId, active) => {
+          await api(`/api/clients/${clientId}/${active ? "reactivate" : "deactivate"}`, { method: "POST" });
+          await load();
+        }}
       />
     </div>
   );
@@ -169,6 +174,7 @@ function AccessGroup({
   onSet,
   onAssigned,
   onRole,
+  onAccess,
 }: {
   title: string;
   accounts: Account[];
@@ -180,6 +186,7 @@ function AccessGroup({
   onSet: (accountType: "trainer" | "client", accountId: string) => Promise<void>;
   onAssigned?: (clientId: string, trainerId: string) => Promise<void>;
   onRole?: (accountId: string, role: string) => Promise<void>;
+  onAccess?: (clientId: string, active: boolean) => Promise<void>;
 }) {
   return (
     <section className="space-y-3">
@@ -191,6 +198,7 @@ function AccessGroup({
             <p className="text-sm text-muted">
               {account.email || "No email"} · {accountType === "trainer" ? roleLabel(account.role) : "Client"} ·{" "}
               {account.password_set ? "Password set" : "No password yet"}
+              {account.status === "inactive" ? " · Inactive" : ""}
             </p>
           </div>
           {accountType === "trainer" && onRole && (
@@ -235,6 +243,18 @@ function AccessGroup({
               Create setup link
             </button>
           </div>
+          {accountType === "client" && account.client_id && onAccess ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                if (account.status !== "inactive" && !window.confirm("Deactivate this client? Login and app access stop immediately. All of their data stays saved.")) return;
+                void onAccess(account.client_id!, account.status === "inactive");
+              }}
+            >
+              {account.status === "inactive" ? "Reactivate Client" : "Deactivate Client"}
+            </button>
+          ) : null}
         </article>
       ))}
     </section>

@@ -12,6 +12,7 @@ import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
 import { ClientProfileForm } from "@/components/client-profile";
 import { CheckInHistory } from "@/components/check-in-history";
+import { ClientAccessCard } from "@/components/client-access-card";
 import { TrainerMeasurementsPanel } from "@/components/trainer-measurements-panel";
 import { api } from "@/lib/api";
 
@@ -27,6 +28,7 @@ type ClientDetail = {
     program_id: string | null;
     phase_name: string | null;
     notes: string;
+    status?: string;
     current_week: number;
     calorie_target: number;
     protein_target: number;
@@ -199,6 +201,9 @@ export default function CoachClientPage() {
         </form>
       )}
       {tab === "profile" && <ClientProfileForm clientId={params.id} canAssignTrainer />}
+      {tab === "profile" && detail && (
+        <ClientAccessCard clientId={params.id} status={detail.client.status ?? "active"} onChanged={() => void loadClient()} />
+      )}
       {tab === "workouts" && <WeekSchedule clientId={params.id} />}
       {tab === "calendar" && <MonthCalendar clientId={params.id} />}
       {tab === "checkins" && <CheckInHistory clientId={params.id} />}

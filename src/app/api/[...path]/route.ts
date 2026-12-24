@@ -18,6 +18,7 @@ import { ensureScope } from "@/lib/scope";
 import { normalizeRestTimerSound } from "@/lib/rest-sounds";
 import { parseSetPlan, resizeSetPlan, setPlanIsVaried } from "@/lib/set-plan";
 import { normalizeLiftWeight } from "@/lib/lift-weight";
+import { ensureTrainerGroups, INACTIVE_ACCOUNT_MESSAGE, syncClientGroupMembership } from "@/lib/group-chat";
 import {
   CLIENT_COOKIE,
   clearSessionCookie,
@@ -128,6 +129,11 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     );
     if (!account) return json({ error: "No client account uses that email" }, 404);
     if (action === "lookup" && method === "POST") {
+      const client = await sqlOne<{ status: string }>(
+        "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
+        [account.id],
+      );
+      if (client?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
       return json({ name: account.name, role: "Client", needs_setup: !account.password_hash });
     }
     const password = str(body.password);
@@ -140,6 +146,11 @@ async function handleAuth(method: string, path: string[], request: Request, iden
         return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
       }
       if (!account.password_hash) return badRequest("This account needs a setup link from Amy");
+      const clientStatus = await sqlOne<{ status: string }>(
+        "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
+        [account.id],
+      );
+      if (clientStatus?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
       if (!verifyPassword(password, account.password_hash)) {
         await recordLoginFailure(scope, "client", email);
         return json({ error: "Email or password is incorrect" }, 401);
@@ -282,6 +293,13 @@ async function handleSetupToken(method: string, request: Request, scope: string)
           [row.account_id, scope],
         );
   if (!account) return json({ error: "This setup link is invalid or has expired" }, 400);
+  if (row.account_type === "client") {
+    const client = await sqlOne<{ status: string }>(
+      "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
+      [account.id],
+    );
+    if (client?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
+  }
   if (method === "GET") {
     return json({ name: account.name, role: account.role, account_type: row.account_type });
   }
@@ -394,6 +412,7 @@ async function addTeamMember(viewer: Viewer, body: Record<string, unknown>) {
       [randomUUID(), viewer.scope, name, email, role],
     );
   }
+  await ensureTrainerGroups(viewer.scope);
   return json({ ok: true, id, role });
 }
 
@@ -407,7 +426,7 @@ async function listAccess(viewer: Viewer) {
   );
   const clients = await sql<{ id: string; name: string; email: string; password_set: boolean; client_id: string; assigned_trainer_id: string | null }>(
     `select a.id, a.name, coalesce(a.email, '') as email, (a.password_hash is not null) as password_set,
-            a.client_id, c.assigned_trainer_id
+            a.client_id, c.assigned_trainer_id, c.status
      from client_accounts a
      join clients c on c.id = a.client_id
      where a.scope = $1 order by a.name`,
@@ -432,6 +451,13 @@ async function createSetupLink(viewer: Viewer, body: Record<string, unknown>) {
           [accountId, viewer.scope],
         );
   if (!account) return notFound("Account not found");
+  if (accountType === "client") {
+    const client = await sqlOne<{ status: string }>(
+      "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
+      [account.id],
+    );
+    if (client?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
+  }
   await sql(
     `update password_setup_tokens set used_at = now()
      where scope = $1 and account_type = $2 and account_id = $3 and used_at is null`,
@@ -450,6 +476,7 @@ async function createClientInvite(viewer: Viewer, clientId: string) {
   if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
   const client = await clientInScope(viewer, clientId);
   if (!client) return notFound("Client not found");
+  if (String(client.status ?? "active") === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
   const account = await sqlOne<{ id: string; name: string; email: string }>(
     "select id, name, coalesce(email, '') as email from client_accounts where client_id = $1 and scope = $2",
     [clientId, viewer.scope],
@@ -532,6 +559,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "photos") return true;
   if (a === "messages") return true;
   if (a === "friends") return true;
+  if (a === "group-threads") return true;
   if (a === "media" && method === "POST") return true;
   return false;
 }
@@ -569,6 +597,8 @@ async function route(
   if (a === "clients" && b && !c && method === "GET") return getClient(viewer, b);
   if (a === "clients" && b && !c && method === "PATCH") return updateClient(viewer, b, body);
   if (a === "clients" && b && c === "invite" && method === "POST") return createClientInvite(viewer, b);
+  if (a === "clients" && b && c === "deactivate" && method === "POST") return setClientActive(viewer, b, false);
+  if (a === "clients" && b && c === "reactivate" && method === "POST") return setClientActive(viewer, b, true);
 
   if (a === "programs" && !b && method === "GET") return listPrograms(viewer, url);
   if (a === "programs" && !b && method === "POST") return createProgram(viewer, body);
@@ -682,6 +712,10 @@ async function route(
   if (a === "friends" && b && c === "messages" && method === "POST") return sendFriendMessage(viewer, b, body);
   if (a === "friends" && b && c === "read" && method === "POST") return markFriendThreadRead(viewer, b);
   if (a === "friends" && b && !c && method === "DELETE") return removeFriend(viewer, b);
+  if (a === "group-threads" && !b && method === "GET") return listGroupThreads(viewer);
+  if (a === "group-threads" && b && c === "messages" && method === "GET") return getGroupMessages(viewer, b);
+  if (a === "group-threads" && b && c === "messages" && method === "POST") return sendGroupMessage(viewer, b, body);
+  if (a === "group-threads" && b && c === "read" && method === "POST") return markGroupThreadRead(viewer, b);
 
   if (a === "checkout" && b === "quote" && method === "POST") return quoteCheckout(body);
   if (a === "checkout" && b === "complete" && method === "POST") return completeCheckout(viewer, body);
@@ -900,6 +934,13 @@ async function listTrainers(viewer: Viewer) {
   );
 }
 
+function statusFilter(url: URL) {
+  const status = url.searchParams.get("status") || "active";
+  if (status === "inactive") return "and c.status = 'inactive'";
+  if (status === "all") return "";
+  return "and c.status = 'active'";
+}
+
 function trainerFilterClause(viewer: Viewer, url: URL | undefined, startIndex: number) {
   const manager = viewer.kind !== "trainer" || isManagerRole(viewer.role);
   if (!manager) {
@@ -946,6 +987,7 @@ async function getDashboard(viewer: Viewer, url: URL) {
      left join program_phases ph on ph.id = p.current_phase_id
      where c.scope = $1
      ${filter.sql}
+     ${statusFilter(url)}
      order by c.name`,
     [viewer.scope, ...filter.params],
   );
@@ -1103,7 +1145,30 @@ async function createClient(viewer: Viewer, body: Record<string, unknown>) {
      values ($1,$2,$3,$4,$5,null)`,
     [randomUUID(), viewer.scope, id, name, email.toLowerCase()],
   );
+  await syncClientGroupMembership(viewer.scope, id, assignedId, "active");
   return getClient(viewer, id);
+}
+
+async function setClientActive(viewer: Viewer, clientId: string, active: boolean) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const status = active ? "active" : "inactive";
+  await sql("update clients set status = $1 where id = $2 and scope = $3", [status, clientId, viewer.scope]);
+  if (!active) {
+    await sql(
+      `delete from client_sessions
+       where client_account_id in (select id from client_accounts where client_id = $1)`,
+      [clientId],
+    );
+  }
+  await syncClientGroupMembership(
+    viewer.scope,
+    clientId,
+    client.assigned_trainer_id ? String(client.assigned_trainer_id) : null,
+    status,
+  );
+  return getClient(viewer, clientId);
 }
 
 async function getClient(viewer: Viewer, clientId: string) {
@@ -1144,6 +1209,8 @@ async function updateClient(viewer: Viewer, clientId: string, body: Record<strin
       "update clients set assigned_trainer_id = $1, coach_id = coalesce($2, coach_id) where id = $3 and scope = $4",
       [assignedId, coachId, clientId, viewer.scope],
     );
+    const statusRow = await sqlOne<{ status: string }>("select status from clients where id = $1", [clientId]);
+    await syncClientGroupMembership(viewer.scope, clientId, assignedId, statusRow?.status ?? "active");
   }
   const macroTouched =
     body.calorie_target !== undefined ||
@@ -5196,6 +5263,8 @@ async function updateProfile(viewer: Viewer, body: Record<string, unknown>) {
       "update clients set assigned_trainer_id = $1, coach_id = coalesce($2, coach_id) where id = $3 and scope = $4",
       [assignedId, coachId, clientId, viewer.scope],
     );
+    const statusRow = await sqlOne<{ status: string }>("select status from clients where id = $1", [clientId]);
+    await syncClientGroupMembership(viewer.scope, clientId, assignedId, statusRow?.status ?? "active");
   }
   const saved = await loadProfile(viewer, clientId);
   if (!saved) return notFound("Client not found");
@@ -5627,31 +5696,40 @@ async function getUnreadMessages(viewer: Viewer) {
     const friendLatest = friendUnread[0] ?? null;
     const latestFriendIsNewer =
       friendLatest && (!coachLatest || String(friendLatest.created_at) > String(coachLatest.created_at));
-    const unread = rows.length + friendUnread.length + pending;
+    const group = await groupUnreadLatest(viewer);
+    const unread = rows.length + friendUnread.length + pending + group.unread;
+    const currentLatest = latestFriendIsNewer
+      ? { created_at: friendLatest?.created_at ?? "" }
+      : coachLatest
+        ? { created_at: coachLatest.created_at }
+        : null;
+    const groupIsNewer = group.latest && (!currentLatest || String(group.latest.created_at) > String(currentLatest.created_at));
     return json({
       unread,
       pending_requests: pending,
       threads: rows.length
         ? [{ client_id: clientId, name: coachLatest?.sender_name ?? "Coach", unread: rows.length, preview: coachLatest?.body ?? "" }]
         : [],
-      latest: latestFriendIsNewer
-        ? {
-            message_id: friendLatest.id,
-            client_id: clientId,
-            friend_id: friendLatest.friend_id,
-            name: friendLatest.name,
-            preview: friendLatest.preview,
-            created_at: friendLatest.created_at,
-          }
-        : coachLatest
+      latest: groupIsNewer
+        ? group.latest
+        : latestFriendIsNewer
           ? {
-              message_id: coachLatest.id,
+              message_id: friendLatest.id,
               client_id: clientId,
-              name: coachLatest.sender_name,
-              preview: coachLatest.body.slice(0, 140),
-              created_at: coachLatest.created_at,
+              friend_id: friendLatest.friend_id,
+              name: friendLatest.name,
+              preview: friendLatest.preview,
+              created_at: friendLatest.created_at,
             }
-          : null,
+          : coachLatest
+            ? {
+                message_id: coachLatest.id,
+                client_id: clientId,
+                name: coachLatest.sender_name,
+                preview: coachLatest.body.slice(0, 140),
+                created_at: coachLatest.created_at,
+              }
+            : null,
     });
   }
 
@@ -5680,8 +5758,10 @@ async function getUnreadMessages(viewer: Viewer) {
      order by max(m.created_at) desc`,
     [viewer.scope, viewer.sub, ...filter.params],
   );
-  const unread = threads.reduce((sum, row) => sum + Number(row.unread), 0);
+  const group = await groupUnreadLatest(viewer);
+  const unread = threads.reduce((sum, row) => sum + Number(row.unread), 0) + group.unread;
   const top = threads[0];
+  const groupIsNewer = group.latest && (!top?.created_at || String(group.latest.created_at) > String(top.created_at));
   return json({
     unread,
     threads: threads.map((row) => ({
@@ -5690,7 +5770,9 @@ async function getUnreadMessages(viewer: Viewer) {
       unread: Number(row.unread),
       preview: row.preview ?? "",
     })),
-    latest: top
+    latest: groupIsNewer
+      ? group.latest
+      : top
       ? {
           message_id: top.message_id,
           client_id: top.client_id,
@@ -5791,7 +5873,7 @@ async function searchFriendClients(viewer: Viewer, url: URL) {
        on f.scope = c.scope
       and least(f.requester_id, f.addressee_id) = least(c.id, $1::uuid)
       and greatest(f.requester_id, f.addressee_id) = greatest(c.id, $1::uuid)
-     where c.scope = $2 and c.id <> $1
+     where c.scope = $2 and c.id <> $1 and c.status = 'active'
        and ($3 = '' or c.name ilike $4)
      order by c.name
      limit 30`,
@@ -5976,6 +6058,147 @@ async function friendUnreadFor(clientId: string) {
      order by m.created_at desc`,
     [clientId],
   );
+}
+
+async function visibleGroupThreads(viewer: Viewer) {
+  await ensureTrainerGroups(viewer.scope);
+  if (viewer.kind === "client") {
+    if (!viewer.clientId) return [];
+    return sql<{ id: string; name: string; trainer_id: string }>(
+      `select g.id, g.name, g.trainer_id
+       from trainer_group_threads g
+       join trainer_group_members m on m.thread_id = g.id and m.member_kind = 'client' and m.member_id = $1
+       join clients c on c.id = m.member_id
+       where g.scope = $2 and c.status = 'active'`,
+      [viewer.clientId, viewer.scope],
+    );
+  }
+  if (isManagerRole(viewer.role)) {
+    return sql<{ id: string; name: string; trainer_id: string }>(
+      "select id, name, trainer_id from trainer_group_threads where scope = $1 order by name",
+      [viewer.scope],
+    );
+  }
+  return sql<{ id: string; name: string; trainer_id: string }>(
+    "select id, name, trainer_id from trainer_group_threads where scope = $1 and trainer_id = $2",
+    [viewer.scope, viewer.sub],
+  );
+}
+
+async function groupThreadForViewer(viewer: Viewer, threadId: string) {
+  const threads = await visibleGroupThreads(viewer);
+  return threads.find((thread) => thread.id === threadId) ?? null;
+}
+
+async function listGroupThreads(viewer: Viewer) {
+  const threads = await visibleGroupThreads(viewer);
+  const viewerKind = viewer.kind === "client" ? "client" : "trainer";
+  const viewerId = viewer.kind === "client" ? viewer.clientId ?? "" : viewer.sub;
+  const result = [];
+  for (const thread of threads) {
+    const last = await sqlOne<{ body: string; created_at: string }>(
+      "select body, created_at from trainer_group_messages where thread_id = $1 order by created_at desc limit 1",
+      [thread.id],
+    );
+    const unread = await sqlOne<{ n: string }>(
+      `select count(*)::text as n
+       from trainer_group_messages m
+       left join trainer_group_reads r
+         on r.thread_id = m.thread_id and r.viewer_kind = $2 and r.viewer_id = $3
+       where m.thread_id = $1
+         and not (m.sender_kind = $2 and m.sender_id = $3)
+         and (r.last_read_at is null or m.created_at > r.last_read_at)`,
+      [thread.id, viewerKind, viewerId],
+    );
+    result.push({
+      id: thread.id,
+      name: thread.name,
+      last_body: last?.body ?? null,
+      unread: Number(unread?.n ?? 0),
+    });
+  }
+  return json({ threads: result });
+}
+
+async function getGroupMessages(viewer: Viewer, threadId: string) {
+  const thread = await groupThreadForViewer(viewer, threadId);
+  if (!thread) return json({ error: "You cannot open this group chat" }, 403);
+  await markGroupRead(viewer, threadId);
+  const messages = await sql(
+    `select id, sender_name, sender_role, body, created_at,
+            (sender_kind = $2 and sender_id = $3) as mine
+     from trainer_group_messages
+     where thread_id = $1
+     order by created_at`,
+    [threadId, viewer.kind === "client" ? "client" : "trainer", viewer.kind === "client" ? viewer.clientId : viewer.sub],
+  );
+  return json({ thread, messages });
+}
+
+async function sendGroupMessage(viewer: Viewer, threadId: string, body: Record<string, unknown>) {
+  const thread = await groupThreadForViewer(viewer, threadId);
+  if (!thread) return json({ error: "You cannot post in this group chat" }, 403);
+  const text = str(body.body);
+  if (!text) return badRequest("Message cannot be empty");
+  if (text.length > 4000) return badRequest("Message is too long");
+  const senderKind = viewer.kind === "client" ? "client" : "trainer";
+  const senderId = viewer.kind === "client" ? viewer.clientId ?? "" : viewer.sub;
+  const senderRole = viewer.kind === "client" ? "client" : isManagerRole(viewer.role) ? "manager" : "trainer";
+  await sql(
+    `insert into trainer_group_messages (id, thread_id, sender_kind, sender_id, sender_name, sender_role, body)
+     values ($1,$2,$3,$4,$5,$6,$7)`,
+    [randomUUID(), threadId, senderKind, senderId, viewer.name, senderRole, text],
+  );
+  return json({ ok: true });
+}
+
+async function markGroupRead(viewer: Viewer, threadId: string) {
+  await sql(
+    `insert into trainer_group_reads (thread_id, viewer_kind, viewer_id, last_read_at)
+     values ($1,$2,$3, now())
+     on conflict (thread_id, viewer_kind, viewer_id) do update set last_read_at = now()`,
+    [threadId, viewer.kind === "client" ? "client" : "trainer", viewer.kind === "client" ? viewer.clientId : viewer.sub],
+  );
+}
+
+async function markGroupThreadRead(viewer: Viewer, threadId: string) {
+  const thread = await groupThreadForViewer(viewer, threadId);
+  if (!thread) return json({ error: "You cannot open this group chat" }, 403);
+  await markGroupRead(viewer, threadId);
+  return json({ ok: true });
+}
+
+async function groupUnreadLatest(viewer: Viewer) {
+  const threads = await visibleGroupThreads(viewer);
+  const viewerKind = viewer.kind === "client" ? "client" : "trainer";
+  const viewerId = viewer.kind === "client" ? viewer.clientId ?? "" : viewer.sub;
+  let unread = 0;
+  let latest: { message_id: string; group_id: string; name: string; preview: string; created_at: string } | null = null;
+  for (const thread of threads) {
+    const rows = await sql<{ id: string; body: string; sender_name: string; created_at: string }>(
+      `select m.id, m.body, m.sender_name, m.created_at
+       from trainer_group_messages m
+       left join trainer_group_reads r
+         on r.thread_id = m.thread_id and r.viewer_kind = $2 and r.viewer_id = $3
+       where m.thread_id = $1
+         and not (m.sender_kind = $2 and m.sender_id = $3)
+         and (r.last_read_at is null or m.created_at > r.last_read_at)
+       order by m.created_at desc`,
+      [thread.id, viewerKind, viewerId],
+    );
+    unread += rows.length;
+    const top = rows[0];
+    if (top && (!latest || String(top.created_at) > String(latest.created_at))) {
+      latest = {
+        message_id: top.id,
+        group_id: thread.id,
+        name: thread.name,
+        preview: `${top.sender_name}: ${top.body}`.slice(0, 140),
+        created_at: top.created_at,
+      };
+    }
+  }
+  return { unread, latest };
 }
 
 function quoteCheckout(body: Record<string, unknown>) {
