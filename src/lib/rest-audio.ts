@@ -1,4 +1,4 @@
-import { restTimerSoundMeta, type RestTimerSound } from "@/lib/rest-sounds";
+import { REST_TIMER_SOUNDS, restTimerSoundMeta, type RestTimerSound } from "@/lib/rest-sounds";
 
 type AudioContextClass = typeof AudioContext;
 
@@ -54,7 +54,7 @@ export async function unlockRestAudio() {
     }
   }
   await Promise.all(
-    ["/sounds/get-back-to-work.mp3", "/sounds/rest-is-over.mp3"].map((src) => unlockVoice(src)),
+    REST_TIMER_SOUNDS.filter((sound) => sound.kind === "voice").map((sound) => unlockVoice(sound.src)),
   );
   unlocked = true;
 }

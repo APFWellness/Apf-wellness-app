@@ -1,5 +1,5 @@
 export const REST_TIMER_SOUNDS = [
-  { id: "get-back-to-work", label: "Get back to work", kind: "voice", src: "/sounds/get-back-to-work.mp3" },
+  { id: "get-back-to-work", label: "Get back to work", kind: "voice", src: "/sounds/amy-get-back-to-work.mp3" },
   { id: "rest-is-over", label: "Rest is over", kind: "voice", src: "/sounds/rest-is-over.mp3" },
   { id: "chime", label: "Soft chime", kind: "tone" },
   { id: "bell", label: "Studio bell", kind: "tone" },

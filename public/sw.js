@@ -1,4 +1,4 @@
-const CACHE = "apf-wellness-v5";
+const CACHE = "apf-wellness-v6";
 const PRECACHE = [
   "/login",
   "/manifest.webmanifest",
@@ -6,7 +6,7 @@ const PRECACHE = [
   "/icons/apf-elite-logo-512.png",
   "/icons/apf-elite-logo-180.png",
   "/icons/apf-elite-logo-maskable-512.png",
-  "/sounds/get-back-to-work.mp3",
+  "/sounds/amy-get-back-to-work.mp3",
   "/sounds/rest-is-over.mp3",
 ];
 
