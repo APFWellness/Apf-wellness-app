@@ -123,6 +123,149 @@ export function parseVoiceMeal(transcript: string): ParsedVoiceMeal {
   };
 }
 
+export type ParsedVoiceCopy = {
+  transcript: string;
+  meal: MealName;
+  fromDay: string;
+  toDay: string;
+};
+
+const MONTHS: Record<string, number> = {
+  january: 1,
+  jan: 1,
+  february: 2,
+  feb: 2,
+  march: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  may: 5,
+  june: 6,
+  jun: 6,
+  july: 7,
+  jul: 7,
+  august: 8,
+  aug: 8,
+  september: 9,
+  sep: 9,
+  sept: 9,
+  october: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  december: 12,
+  dec: 12,
+};
+
+const ORDINAL_WORDS: Record<string, number> = {
+  first: 1,
+  second: 2,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+  eleventh: 11,
+  twelfth: 12,
+  thirteenth: 13,
+  fourteenth: 14,
+  fifteenth: 15,
+  sixteenth: 16,
+  seventeenth: 17,
+  eighteenth: 18,
+  nineteenth: 19,
+  twentieth: 20,
+  thirtieth: 30,
+};
+
+export function parseVoiceCopy(transcript: string, diaryDay: string): ParsedVoiceCopy | null {
+  const original = transcript.trim();
+  const text = original
+    .toLowerCase()
+    .replace(/(\d+)(st|nd|rd|th)\b/g, "$1")
+    .replace(/[^\w\s./-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!/\bcopy\b/.test(text)) return null;
+
+  const mealMatch = text.match(/\bmeal\s*([1-6]|one|two|three|four|five|six)\b/);
+  if (!mealMatch) return null;
+  const meal = MEAL_WORDS[mealMatch[1]] ?? (`Meal ${mealMatch[1]}` as MealName);
+
+  const fromPhrase = text.match(/\bfrom\s+(.+?)(?=\s+to\s+|$)/);
+  const toPhrase = text.match(/\bto\s+(.+)$/);
+  const fromDay = fromPhrase ? parseSpokenDate(fromPhrase[1], diaryDay) : null;
+  const toDay = toPhrase ? parseSpokenDate(toPhrase[1], diaryDay) : null;
+  if (fromPhrase && !fromDay) return null;
+  if (toPhrase && !toDay) return null;
+  if (!fromDay && !toDay) return null;
+
+  return {
+    transcript: original,
+    meal,
+    fromDay: fromDay || diaryDay || studioToday(),
+    toDay: toDay || diaryDay || studioToday(),
+  };
+}
+
+export function parseSpokenDate(phrase: string, diaryDay = studioToday()) {
+  const text = phrase
+    .toLowerCase()
+    .replace(/(\d+)(st|nd|rd|th)\b/g, "$1")
+    .replace(/\b(the|of|on)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return null;
+  if (/\btoday\b/.test(text)) return studioToday();
+  if (/\byesterday\b/.test(text)) return addDays(studioToday(), -1);
+  if (/\btomorrow\b/.test(text)) return addDays(studioToday(), 1);
+
+  const iso = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (iso) return iso[1];
+
+  const slash = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  if (slash) {
+    const year = slash[3] ? normalizeYear(slash[3]) : Number((diaryDay || studioToday()).slice(0, 4));
+    return isoDate(year, Number(slash[1]), Number(slash[2]));
+  }
+
+  const monthName = Object.keys(MONTHS).sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${name}\\b`).test(text));
+  if (!monthName) return null;
+  const after = text.slice(text.indexOf(monthName) + monthName.length).trim();
+  const day = spokenDayNumber(after);
+  if (!day) return null;
+  const yearMatch = after.match(/\b(20\d{2})\b/);
+  const year = yearMatch ? Number(yearMatch[1]) : Number((diaryDay || studioToday()).slice(0, 4));
+  return isoDate(year, MONTHS[monthName], day);
+}
+
+function spokenDayNumber(text: string) {
+  const numeric = text.match(/\b(\d{1,2})\b/);
+  if (numeric) return Number(numeric[1]);
+  const words = text.split(" ").filter(Boolean);
+  if (words[0] === "twenty" && words[1] && ORDINAL_WORDS[words[1]]) return 20 + ORDINAL_WORDS[words[1]];
+  if (words[0] === "thirty" && words[1] === "first") return 31;
+  if (words[0] && ORDINAL_WORDS[words[0]]) return ORDINAL_WORDS[words[0]];
+  if (words[0] && NUMBER_WORDS[words[0]]) return NUMBER_WORDS[words[0]];
+  return null;
+}
+
+function normalizeYear(value: string) {
+  const year = Number(value);
+  return year < 100 ? 2000 + year : year;
+}
+
+function isoDate(year: number, month: number, day: number) {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const check = new Date(`${iso}T12:00:00Z`);
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) return null;
+  return iso;
+}
+
 export function resolvedVoiceDay(parsed: ParsedVoiceMeal, fallbackDay: string) {
   return parsed.day || fallbackDay || studioToday();
 }

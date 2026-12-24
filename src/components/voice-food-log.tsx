@@ -3,16 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { formatStudioDate, studioToday } from "@/lib/dates";
-import { MEALS, type MealName } from "@/lib/meals";
+import { MEALS, normalizeMeal, type MealName } from "@/lib/meals";
 import { scaleMicros } from "@/lib/micros";
 import { servingBasis, servingMultiplier } from "@/lib/servings";
 import {
   foodSearchQueries,
+  parseVoiceCopy,
   parseVoiceMeal,
   resolvedVoiceDay,
   resolvedVoiceMeal,
   scoreFoodName,
   spokenServings,
+  type ParsedVoiceCopy,
   type SpokenFoodItem,
 } from "@/lib/voice-food";
 
@@ -156,6 +158,8 @@ function VoiceFoodLogDialog({
   const [meal, setMeal] = useState<MealName>("Meal 1");
   const [loggedOn, setLoggedOn] = useState(day || studioToday());
   const [items, setItems] = useState<ReviewItem[]>([]);
+  const [copy, setCopy] = useState<ParsedVoiceCopy | null>(null);
+  const [copyFoods, setCopyFoods] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -163,10 +167,48 @@ function VoiceFoodLogDialog({
     return () => recognitionRef.current?.stop();
   }, []);
 
+  useEffect(() => {
+    if (!copy) return;
+    let cancelled = false;
+    void api<{ logs: { meal_type: string; food_name: string }[] }>(`/api/nutrition?clientId=${clientId}&date=${copy.fromDay}`)
+      .then((payload) => {
+        if (cancelled) return;
+        setCopyFoods(payload.logs.filter((log) => normalizeMeal(log.meal_type) === copy.meal).map((log) => log.food_name));
+      })
+      .catch(() => {
+        if (!cancelled) setCopyFoods([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, copy]);
+
   async function review(text: string) {
+    const copyCommand = parseVoiceCopy(text, day);
+    if (copyCommand) {
+      setBusy(true);
+      setError("");
+      setItems([]);
+      try {
+        const payload = await api<{ logs: { meal_type: string; food_name: string }[] }>(
+          `/api/nutrition?clientId=${clientId}&date=${copyCommand.fromDay}`,
+        );
+        setCopy(copyCommand);
+        setCopyFoods(payload.logs.filter((log) => normalizeMeal(log.meal_type) === copyCommand.meal).map((log) => log.food_name));
+      } catch (err) {
+        setCopy(null);
+        setCopyFoods([]);
+        setError(err instanceof Error ? err.message : "Could not read that meal");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    setCopy(null);
+    setCopyFoods([]);
     const parsed = parseVoiceMeal(text);
     if (!parsed.items.length) {
-      setError("I could not hear a food. Try again, or type what you ate.");
+      setError(/\bcopy\b/i.test(text) ? "Say which meal to copy, and the date to copy from or to." : "I could not hear a food. Try again, or type what you ate.");
       setItems([]);
       return;
     }
@@ -253,6 +295,37 @@ function VoiceFoodLogDialog({
     );
   }
 
+  async function confirmCopy() {
+    if (!copy) return;
+    if (copy.fromDay === copy.toDay) {
+      setError("Choose a different day to copy from or to.");
+      return;
+    }
+    if (!copyFoods.length) {
+      setError(`No foods are logged for ${copy.meal} on that day.`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/nutrition/copy-meal", {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          from_day: copy.fromDay,
+          to_day: copy.toDay,
+          meal_type: copy.meal,
+          to_meal: copy.meal,
+        }),
+      });
+      onLogged(copy.toDay, copy.meal);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not copy that meal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirm() {
     if (!items.length || items.some((item) => !item.selected)) {
       setError("Choose a match for each food before logging.");
@@ -313,7 +386,7 @@ function VoiceFoodLogDialog({
           <button className="btn btn-ghost" type="button" onClick={onClose}>Close</button>
         </div>
         <p className="text-sm text-muted">
-          Tap the microphone and say something like “log 2 large eggs and 2 slices of bacon for meal 1 today.” Nothing is logged until you confirm.
+          Tap the microphone and say something like “log 2 large eggs and 2 slices of bacon for meal 1 today,” or “copy meal 1 from yesterday.” Nothing is logged or copied until you confirm.
         </p>
         <button
           className={`btn w-full ${listening ? "btn-primary" : "btn-blush"}`}
@@ -329,12 +402,12 @@ function VoiceFoodLogDialog({
         ) : null}
         {transcript ? <p className="rounded-2xl bg-cream px-3 py-2 text-sm">Heard: {transcript}</p> : null}
         <label className="grid gap-1 text-sm font-bold">
-          Or type what you ate
+          Or type what you ate or want copied
           <input
             className="field"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            placeholder="2 large eggs and 2 slices of bacon for meal 1 today"
+            placeholder="2 large eggs for meal 1 today, or copy meal 1 from yesterday"
           />
         </label>
         <button
@@ -346,9 +419,58 @@ function VoiceFoodLogDialog({
             void review(typed.trim());
           }}
         >
-          Review typed foods
+          Review typed command
         </button>
         {error ? <p className="text-sm font-bold text-[#9b2c2c]">{error}</p> : null}
+        {copy ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">Confirm this copy before it is applied. This uses the same Copy Meal action as the diary.</p>
+            <label className="grid gap-1 text-sm font-bold">
+              Meal
+              <select
+                className="field"
+                value={copy.meal}
+                onChange={(event) => setCopy({ ...copy, meal: event.target.value as MealName })}
+              >
+                {MEALS.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="grid gap-1 text-sm font-bold">
+                Copy from
+                <input
+                  className="field"
+                  type="date"
+                  value={copy.fromDay}
+                  onChange={(event) => setCopy({ ...copy, fromDay: event.target.value })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                Copy to
+                <input
+                  className="field"
+                  type="date"
+                  value={copy.toDay}
+                  onChange={(event) => setCopy({ ...copy, toDay: event.target.value })}
+                />
+              </label>
+            </div>
+            <p className="font-bold">
+              Copy {copy.meal} from {formatStudioDate(copy.fromDay, "long")} to {formatStudioDate(copy.toDay, "long")}
+            </p>
+            {copyFoods.length ? (
+              <ul className="space-y-1 text-sm">
+                {copyFoods.map((food, index) => (
+                  <li key={`${food}-${index}`}>{food}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm font-bold text-[#9a5b12]">No foods are logged for {copy.meal} on {formatStudioDate(copy.fromDay, "long")}.</p>
+            )}
+          </div>
+        ) : null}
         {items.length > 0 ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
@@ -415,7 +537,11 @@ function VoiceFoodLogDialog({
           </div>
         ) : null}
         </div>
-        {items.length > 0 ? (
+        {copy ? (
+          <button className="btn btn-primary mt-3 w-full" type="button" disabled={busy || !copyFoods.length || copy.fromDay === copy.toDay} onClick={() => void confirmCopy()}>
+            Confirm and copy
+          </button>
+        ) : items.length > 0 ? (
           <button className="btn btn-primary mt-3 w-full" type="button" disabled={!ready || busy} onClick={() => void confirm()}>
             Confirm and log
           </button>
