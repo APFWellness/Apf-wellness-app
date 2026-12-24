@@ -7,6 +7,7 @@ import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/ma
 import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import { ApfFoodListButton } from "@/components/apf-food-list";
+import { VoiceFoodLogButton } from "@/components/voice-food-log";
 import { mealBalanceKey, mealBalanceNotices } from "@/lib/meal-balance";
 import { budgetFromDiary } from "@/lib/food-budget";
 import type { SuggestMacro } from "@/lib/food-suggestions";
@@ -235,6 +236,15 @@ export function NutritionDiary({
         Copy Day
       </button>
       <ApfFoodListButton />
+      {mode === "client" && (
+        <VoiceFoodLogButton
+          clientId={clientId}
+          day={data.day}
+          onLogged={(loggedDay) => {
+            void load(loggedDay);
+          }}
+        />
+      )}
 
       <section className="card p-4">
         <p className="text-center text-xs font-bold uppercase tracking-[0.16em] text-muted">Calories remaining</p>

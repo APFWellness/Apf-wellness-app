@@ -86,6 +86,11 @@ button, input, select, textarea {
   border: 1px solid var(--line);
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .field {
   width: 100%;
   min-height: 48px;
