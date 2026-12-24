@@ -50,23 +50,23 @@ export function RestTimer({
 
   return (
     <section
-      className={`sticky z-20 space-y-3 rounded-[24px] border p-4 shadow-sm ${done ? "border-[#2f6f4e] bg-[#e5f3ea]" : "border-line bg-white"}`}
+      className={`rest-timer sticky z-20 rounded-[16px] border shadow-sm ${done ? "border-[#2f6f4e] bg-[#e5f3ea]" : "border-line bg-white"}`}
       style={{ top: stickyTop }}
       aria-live="polite"
     >
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Rest timer</p>
-          <p className="display text-3xl">{formatRest(remaining)}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">Rest timer</p>
+          <p className="display text-[15px] leading-none">{formatRest(remaining)}</p>
         </div>
-        <p className="text-sm font-bold">{done ? "Rest complete" : running ? "Counting down" : "Ready"}</p>
+        <p className="text-[11px] font-bold">{done ? "Rest complete" : running ? "Counting down" : "Ready"}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <button className="btn btn-ghost" type="button" onClick={() => onDuration(Math.max(10, duration - 10))} aria-label="Decrease rest by 10 seconds">
           −10s
         </button>
         <select
-          className="field max-w-28"
+          className="field"
           aria-label="Rest duration"
           value={duration}
           onChange={(event) => onDuration(Number(event.target.value))}
@@ -80,8 +80,6 @@ export function RestTimer({
         <button className="btn btn-ghost" type="button" onClick={() => onDuration(Math.min(300, duration + 10))} aria-label="Increase rest by 10 seconds">
           +10s
         </button>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
         <button className="btn btn-primary" type="button" onClick={onStart} disabled={running}>
           Start
         </button>

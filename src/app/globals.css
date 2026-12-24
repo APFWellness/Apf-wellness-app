@@ -96,6 +96,36 @@ button, input, select, textarea {
   color: var(--ink);
 }
 
+.rest-timer {
+  padding: 8px 10px;
+}
+
+.rest-timer .btn {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.rest-timer .field {
+  width: auto;
+  min-width: 4.25rem;
+  min-height: 32px;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+@media (min-width: 640px) {
+  .rest-timer {
+    padding: 16px 16px;
+  }
+
+  .rest-timer .btn,
+  .rest-timer .field {
+    min-height: 36px;
+  }
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
