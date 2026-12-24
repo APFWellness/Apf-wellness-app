@@ -2408,6 +2408,22 @@ async function getProgression(viewer: Viewer, workoutId: string) {
   });
 }
 
+async function recordSubstitutePick(
+  clientId: string,
+  originalExerciseId: string | null,
+  originalExerciseName: string,
+  substituteExerciseId: string | null,
+  substituteExerciseName: string,
+) {
+  await sql(
+    `insert into exercise_substitute_picks (
+        id, client_id, original_exercise_id, original_exercise_name,
+        substitute_exercise_id, substitute_exercise_name
+     ) values ($1,$2,$3,$4,$5,$6)`,
+    [randomUUID(), clientId, originalExerciseId, originalExerciseName, substituteExerciseId, substituteExerciseName],
+  );
+}
+
 async function listRecentSubstitutes(viewer: Viewer, url: URL) {
   if (viewer.kind !== "client" || !viewer.clientId) {
     return json({ error: "You can only see your own recent substitutes" }, 403);
@@ -2436,6 +2452,15 @@ async function listRecentSubstitutes(viewer: Viewer, url: URL) {
         e.video_url,
         e.media_id
      from (
+       select pick.substitute_exercise_id, pick.substitute_exercise_name, pick.created_at
+       from exercise_substitute_picks pick
+       join clients c on c.id = pick.client_id
+       where pick.client_id = $1 and c.scope = $2
+         and (
+           ($3 <> '' and pick.original_exercise_id::text = $3)
+           or ($4 <> '' and lower(pick.original_exercise_name) = lower($4))
+         )
+       union all
        select sub.substitute_exercise_id, sub.substitute_exercise_name, sub.created_at
        from session_exercise_substitutions sub
        join workout_sessions s on s.id = sub.session_id
@@ -3311,6 +3336,13 @@ async function substitutePreviewExercise(viewer: Viewer, body: Record<string, un
         substituteName,
       ],
     );
+    await recordSubstitutePick(
+      owned.clientId!,
+      owned.move!.exercise_id,
+      owned.move!.exercise_name,
+      substituteId,
+      substituteName,
+    );
   }
   const url = new URL("http://local/api/workout-preview");
   url.searchParams.set("clientId", owned.clientId!);
@@ -3550,6 +3582,13 @@ async function substituteSessionExercise(viewer: Viewer, sessionId: string, body
       substituteId,
       substituteName,
     ],
+  );
+  await recordSubstitutePick(
+    session.client_id,
+    move.exercise_id,
+    move.exercise_name,
+    substituteId,
+    substituteName,
   );
   await stampSetSubstitutions(sessionId, workoutExerciseId);
   return getSession(viewer, sessionId);
