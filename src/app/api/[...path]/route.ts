@@ -444,6 +444,34 @@ async function createSetupLink(viewer: Viewer, body: Record<string, unknown>) {
   return json({ path: `/setup?token=${token}`, name: account.name, expires_in_days: 7 });
 }
 
+async function createClientInvite(viewer: Viewer, clientId: string) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const account = await sqlOne<{ id: string; name: string; email: string }>(
+    "select id, name, coalesce(email, '') as email from client_accounts where client_id = $1 and scope = $2",
+    [clientId, viewer.scope],
+  );
+  if (!account) return badRequest("This client does not have a login yet");
+  await sql(
+    `update password_setup_tokens set used_at = now()
+     where scope = $1 and account_type = 'client' and account_id = $2 and used_at is null`,
+    [viewer.scope, account.id],
+  );
+  const token = randomBytes(32).toString("hex");
+  await sql(
+    `insert into password_setup_tokens (id, token_hash, account_type, account_id, scope, expires_at)
+     values ($1,$2,'client',$3,$4, now() + interval '7 days')`,
+    [randomUUID(), hashToken(token), account.id, viewer.scope],
+  );
+  return json({
+    name: account.name || String(client.name ?? ""),
+    email: account.email || String(client.email ?? ""),
+    path: `/setup?token=${token}`,
+    expires_in_days: 7,
+  });
+}
+
 async function setAccountPassword(viewer: Viewer, body: Record<string, unknown>) {
   const denied = requireAdmin(viewer);
   if (denied) return denied;
@@ -536,6 +564,7 @@ async function route(
   if (a === "clients" && !b && method === "POST") return createClient(viewer, body);
   if (a === "clients" && b && !c && method === "GET") return getClient(viewer, b);
   if (a === "clients" && b && !c && method === "PATCH") return updateClient(viewer, b, body);
+  if (a === "clients" && b && c === "invite" && method === "POST") return createClientInvite(viewer, b);
 
   if (a === "programs" && !b && method === "GET") return listPrograms(viewer, url);
   if (a === "programs" && !b && method === "POST") return createProgram(viewer, body);

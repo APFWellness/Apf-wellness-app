@@ -30,6 +30,10 @@ export default function CoachRosterPage() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
+  const [invite, setInvite] = useState<{ name: string; text: string } | null>(null);
+  const [inviteError, setInviteError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [invitingId, setInvitingId] = useState("");
 
   async function load(filter = trainerFilter) {
     const query = filter && filter !== "all" ? `?trainer=${encodeURIComponent(filter)}` : "";
@@ -48,6 +52,50 @@ export default function CoachRosterPage() {
   useEffect(() => {
     void load(trainerFilter).catch((err: Error) => setError(err.message));
   }, [trainerFilter]);
+
+  async function openInvite(client: RosterClient) {
+    setInviteError("");
+    setCopied(false);
+    setInvitingId(client.id);
+    try {
+      const data = await api<{ name: string; email: string; path: string; expires_in_days: number }>(`/api/clients/${client.id}/invite`, {
+        method: "POST",
+      });
+      const setupUrl = `https://apf-wellness-app.apps.grok.bot${data.path}`;
+      const text = [
+        `Hi ${data.name},`,
+        "",
+        "You're invited to the APF Wellness app.",
+        "",
+        "1. Open your personal setup link and choose a password:",
+        setupUrl,
+        "",
+        `2. Sign in at https://apf-wellness-app.apps.grok.bot with your email (${data.email}) and that password. Choose Client on the sign-in screen.`,
+        "",
+        "3. Add the app to your phone:",
+        "On iPhone, open the link in Safari, tap Share, then Add to Home Screen.",
+        "On Android, open the link in Chrome, tap the three-dot menu, then Add to Home screen or Install app.",
+        "",
+        "This setup link expires in 7 days.",
+        "The APF Wellness app is private. You also need access to the private app before this link will open.",
+      ].join("\n");
+      setInvite({ name: data.name, text });
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : "Could not prepare that invite");
+    } finally {
+      setInvitingId("");
+    }
+  }
+
+  async function copyInvite() {
+    if (!invite) return;
+    try {
+      await navigator.clipboard.writeText(invite.text);
+      setCopied(true);
+    } catch {
+      setInviteError("Could not copy the invite. Select the text and copy it yourself.");
+    }
+  }
 
   async function addClient(event: React.FormEvent) {
     event.preventDefault();
@@ -69,6 +117,26 @@ export default function CoachRosterPage() {
         </button>
       </div>
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+      {inviteError && !invite && <p className="text-sm text-[#9b2c2c]">{inviteError}</p>}
+      {invite && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setInvite(null)}>
+          <div className="card w-full max-w-lg space-y-3 p-4" onClick={(event) => event.stopPropagation()}>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Client invite</p>
+            <h2 className="display text-3xl">Invite {invite.name}</h2>
+            <p className="rounded-2xl bg-cream p-3 text-sm">
+              This app is private. {invite.name} also needs access to the private APF Wellness app before the setup link will open.
+            </p>
+            <textarea className="field min-h-72" rows={12} readOnly value={invite.text} aria-label={`Invite for ${invite.name}`} />
+            {inviteError ? <p className="text-sm text-[#9b2c2c]">{inviteError}</p> : null}
+            <button className="btn btn-blush w-full" type="button" onClick={() => void copyInvite()}>
+              {copied ? "Copied" : "Copy invite"}
+            </button>
+            <button className="btn btn-ghost w-full" type="button" onClick={() => setInvite(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       {manager && (
         <label className="grid gap-1 text-sm font-bold">
           Filter by Trainer
@@ -122,6 +190,14 @@ export default function CoachRosterPage() {
                   >
                     Profile
                   </Link>
+                  <button
+                    className="btn btn-ghost min-h-11 px-3 text-sm"
+                    type="button"
+                    disabled={invitingId === client.id}
+                    onClick={() => void openInvite(client)}
+                  >
+                    {invitingId === client.id ? "Preparing…" : "Invite"}
+                  </button>
                 </div>
                 <p className="text-sm text-muted">
                   {client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {client.membership === "premade" ? "Premade program" : "Coaching client"}
