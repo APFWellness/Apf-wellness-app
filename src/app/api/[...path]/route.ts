@@ -609,6 +609,7 @@ async function route(
   if (a === "habits" && !b && method === "GET") return listHabits(viewer, url);
   if (a === "habits" && !b && method === "POST") return addHabit(viewer, body);
   if (a === "check-ins" && !b && method === "GET") return listCheckIns(viewer, url);
+  if (a === "check-in-calendar" && !b && method === "GET") return listTrainerCheckInCalendar(viewer, url);
   if (a === "check-ins" && !b && method === "POST") return createCheckInSeries(viewer, body);
   if (a === "check-ins" && b && c === "instance" && method === "POST") return updateCheckInInstance(viewer, b, body);
   if (a === "check-ins" && b && !c && method === "PATCH") return updateCheckInSeries(viewer, b, body);
@@ -2811,6 +2812,52 @@ async function checkInsForDate(clientId: string, date: string) {
     });
   }
   return result;
+}
+
+async function listTrainerCheckInCalendar(viewer: Viewer, url: URL) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  const start = url.searchParams.get("start") || studioToday();
+  const days = Math.max(1, Math.min(42, Math.round(num(url.searchParams.get("days"), 42))));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return badRequest("Choose a calendar start date");
+  const filter = trainerFilterClause(viewer, url, 2);
+  const clients = await sql<{ id: string; name: string; assigned_trainer_id: string | null }>(
+    `select c.id, c.name, c.assigned_trainer_id
+     from clients c
+     where c.scope = $1
+     ${filter.sql}
+     order by c.name`,
+    [viewer.scope, ...filter.params],
+  );
+  const dates = Array.from({ length: days }, (_, index) => addDays(start, index));
+  const byDate = new Map(dates.map((date) => [date, [] as Record<string, unknown>[]]));
+  for (const client of clients) {
+    const { series, exceptions } = await loadCheckInSeries(client.id);
+    for (const date of dates) {
+      const instances = checkInInstancesOn(series, exceptions, date);
+      for (const instance of instances) {
+        const submission = await sqlOne<{ id: string }>(
+          `select id from check_in_submissions
+           where client_id = $1 and series_id = $2 and scheduled_on = $3::date`,
+          [client.id, instance.series.id, instance.scheduled_on],
+        );
+        byDate.get(date)?.push({
+          series_id: instance.series.id,
+          client_id: client.id,
+          client_name: client.name,
+          title: instance.series.title,
+          original_on: instance.original_on,
+          scheduled_on: instance.scheduled_on,
+          repeat_mode: instance.series.repeat_mode,
+          completed: Boolean(submission),
+        });
+      }
+    }
+  }
+  return json({
+    today: studioToday(),
+    clients: clients.map((client) => ({ id: client.id, name: client.name })),
+    days: dates.map((date) => ({ date, check_ins: byDate.get(date) ?? [] })),
+  });
 }
 
 async function listCheckIns(viewer: Viewer, url: URL) {

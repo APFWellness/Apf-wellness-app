@@ -7,9 +7,11 @@ import { Suspense } from "react";
 import { useSession } from "./session";
 import { MessageAlerts, useUnreadCount } from "./message-alerts";
 import { RestAwayBanner } from "./rest-session";
+import { CheckInReminder } from "./check-in-reminder";
 
 const coachLinks = [
   { href: "/coach", label: "Roster" },
+  { href: "/coach/check-ins", label: "Check-ins" },
   { href: "/coach/programs", label: "Programs" },
   { href: "/coach/exercises", label: "Library" },
   { href: "/coach/messages", label: "Messages" },
@@ -149,6 +151,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <RestAwayBanner />
       </Suspense>
+      <CheckInReminder />
 
       <div className={`mx-auto flex max-w-6xl ${clientMode ? "" : "md:gap-6"}`}>
         {!clientMode && (
