@@ -57,7 +57,7 @@ export function RestTimer({
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Rest timer</p>
-          <p className="display text-4xl">{formatRest(remaining)}</p>
+          <p className="display text-3xl">{formatRest(remaining)}</p>
         </div>
         <p className="text-sm font-bold">{done ? "Rest complete" : running ? "Counting down" : "Ready"}</p>
       </div>
