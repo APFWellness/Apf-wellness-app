@@ -151,6 +151,7 @@ function VoiceFoodLogDialog({
 }) {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const heardRef = useRef("");
+  const reviewedRef = useRef("");
   const [supported] = useState(() => Boolean(speechRecognitionClass()));
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -184,7 +185,10 @@ function VoiceFoodLogDialog({
   }, [clientId, copy]);
 
   async function review(text: string) {
-    const copyCommand = parseVoiceCopy(text, day);
+    const spoken = text.trim();
+    if (!spoken || reviewedRef.current === spoken) return;
+    reviewedRef.current = spoken;
+    const copyCommand = parseVoiceCopy(spoken, day);
     if (copyCommand) {
       setBusy(true);
       setError("");
@@ -196,6 +200,7 @@ function VoiceFoodLogDialog({
         setCopy(copyCommand);
         setCopyFoods(payload.logs.filter((log) => normalizeMeal(log.meal_type) === copyCommand.meal).map((log) => log.food_name));
       } catch (err) {
+        reviewedRef.current = "";
         setCopy(null);
         setCopyFoods([]);
         setError(err instanceof Error ? err.message : "Could not read that meal");
@@ -206,9 +211,9 @@ function VoiceFoodLogDialog({
     }
     setCopy(null);
     setCopyFoods([]);
-    const parsed = parseVoiceMeal(text);
+    const parsed = parseVoiceMeal(spoken);
     if (!parsed.items.length) {
-      setError(/\bcopy\b/i.test(text) ? "Say which meal to copy, and the date to copy from or to." : "I could not hear a food. Try again, or type what you ate.");
+      setError(/\bcopy\b/i.test(spoken) ? "Say which meal to copy, and the date to copy from or to." : "I could not hear a food. Try again, or type what you ate.");
       setItems([]);
       return;
     }
@@ -236,6 +241,7 @@ function VoiceFoodLogDialog({
       }
       setItems(reviewed);
     } catch (err) {
+      reviewedRef.current = "";
       setError(err instanceof Error ? err.message : "Could not match those foods");
     } finally {
       setBusy(false);
@@ -250,6 +256,9 @@ function VoiceFoodLogDialog({
     }
     setError("");
     setItems([]);
+    setCopy(null);
+    heardRef.current = "";
+    reviewedRef.current = "";
     const recognition = new Recognition();
     recognition.lang = "en-US";
     recognition.continuous = false;
@@ -263,7 +272,10 @@ function VoiceFoodLogDialog({
       heardRef.current = text;
       setTranscript(text);
       const last = event.results[event.results.length - 1];
-      if (last?.isFinal && text) void review(text);
+      if (last?.isFinal && text) {
+        recognition.stop();
+        void review(text);
+      }
     };
     recognition.onerror = (event) => {
       setListening(false);
@@ -296,6 +308,7 @@ function VoiceFoodLogDialog({
   }
 
   async function confirmCopy() {
+    recognitionRef.current?.stop();
     if (!copy) return;
     if (copy.fromDay === copy.toDay) {
       setError("Choose a different day to copy from or to.");
@@ -327,6 +340,7 @@ function VoiceFoodLogDialog({
   }
 
   async function confirm() {
+    recognitionRef.current?.stop();
     if (!items.length || items.some((item) => !item.selected)) {
       setError("Choose a match for each food before logging.");
       return;
@@ -372,11 +386,9 @@ function VoiceFoodLogDialog({
     }
   }
 
-  const ready = items.length > 0 && items.every((item) => item.selected);
-
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-3 sm:items-center">
-      <div className="card flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden p-4" role="dialog" aria-labelledby="voice-food-title">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:items-center sm:pb-3">
+      <div className="card flex max-h-[min(90dvh,calc(100dvh-7rem))] w-full max-w-lg flex-col overflow-hidden p-4" role="dialog" aria-labelledby="voice-food-title">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -415,6 +427,7 @@ function VoiceFoodLogDialog({
           type="button"
           disabled={!typed.trim() || busy}
           onClick={() => {
+            reviewedRef.current = "";
             setTranscript(typed.trim());
             void review(typed.trim());
           }}
@@ -538,11 +551,11 @@ function VoiceFoodLogDialog({
         ) : null}
         </div>
         {copy ? (
-          <button className="btn btn-primary mt-3 w-full" type="button" disabled={busy || !copyFoods.length || copy.fromDay === copy.toDay} onClick={() => void confirmCopy()}>
+          <button className="btn btn-primary mt-3 w-full" type="button" disabled={busy} onClick={() => void confirmCopy()}>
             Confirm and copy
           </button>
         ) : items.length > 0 ? (
-          <button className="btn btn-primary mt-3 w-full" type="button" disabled={!ready || busy} onClick={() => void confirm()}>
+          <button className="btn btn-primary mt-3 w-full" type="button" disabled={busy} onClick={() => void confirm()}>
             Confirm and log
           </button>
         ) : null}
