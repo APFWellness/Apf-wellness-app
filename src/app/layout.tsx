@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Fraunces, Nunito_Sans } from "next/font/google";
 import { Chrome } from "@/components/chrome";
 import { PwaRegister } from "@/components/pwa";
+import { RestSessionProvider } from "@/components/rest-session";
 import { SessionProvider } from "@/components/session";
 import "./globals.css";
 
@@ -52,8 +53,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className={`${fraunces.variable} ${nunito.variable} ${cormorant.variable} antialiased`}>
         <SessionProvider>
-          <PwaRegister />
-          <Chrome>{children}</Chrome>
+          <RestSessionProvider>
+            <PwaRegister />
+            <Chrome>{children}</Chrome>
+          </RestSessionProvider>
         </SessionProvider>
       </body>
     </html>

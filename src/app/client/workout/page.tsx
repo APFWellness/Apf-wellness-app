@@ -5,7 +5,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { formatRest, playRestChime, RestTimer, unlockRestAudio } from "@/components/rest-timer";
+import { formatRest, RestTimer } from "@/components/rest-timer";
+import { useRestSession } from "@/components/rest-session";
 import { SubstituteExerciseModal } from "@/components/substitute-exercise-modal";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
@@ -378,11 +379,12 @@ function WorkoutPlayer({
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
   const [payload, setPayload] = useState<SessionPayload | null>(null);
-  const [restDuration, setRestDuration] = useState(60);
-  const [restLeft, setRestLeft] = useState(60);
-  const [restRunning, setRestRunning] = useState(false);
-  const [restDone, setRestDone] = useState(false);
-  const [activeRestKey, setActiveRestKey] = useState<string | null>(null);
+  const rest = useRestSession();
+  const restDuration = rest.duration;
+  const restLeft = rest.remaining;
+  const restRunning = rest.running;
+  const restDone = rest.done;
+  const activeRestKey = rest.activeKey;
   const [summary, setSummary] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { weight: string; reps: string }>>({});
   const [extraSets, setExtraSets] = useState<Record<string, number>>({});
@@ -415,20 +417,16 @@ function WorkoutPlayer({
   }, [activeClientId, workoutId, sessionId]);
 
   useEffect(() => {
-    if (!restRunning || restLeft <= 0) return;
-    const timer = setTimeout(() => {
-      setRestLeft((value) => {
-        if (value <= 1) {
-          setRestRunning(false);
-          setRestDone(true);
-          playRestChime(me?.prefs.rest_timer_sound);
-          return 0;
-        }
-        return value - 1;
-      });
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [restRunning, restLeft, me?.prefs.rest_timer_sound]);
+    const params = new URLSearchParams();
+    params.set("workoutId", workoutId);
+    if (sessionId) params.set("sessionId", sessionId);
+    else params.set("start", "1");
+    if (clientId) params.set("clientId", clientId);
+    if (from) params.set("from", from);
+    rest.attachWorkout(`/client/workout?${params.toString()}`);
+    // Attach the current player URL so rest can continue after leaving this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workoutId, sessionId, clientId, from, rest.attachWorkout]);
 
   useEffect(() => {
     const active = Boolean(payload) && !summary;
@@ -448,21 +446,11 @@ function WorkoutPlayer({
   }, [payload, summary]);
 
   function chooseRest(seconds: number) {
-    const next = Math.max(10, Math.min(300, Math.round(seconds)));
-    setRestDuration(next);
-    setRestLeft(next);
-    setRestRunning(false);
-    setRestDone(false);
+    rest.chooseDuration(seconds);
   }
 
   function startRest(seconds = restLeft || restDuration, key: string | null = null) {
-    const next = Math.max(1, Math.round(seconds));
-    void unlockRestAudio();
-    setRestDuration(Math.max(10, Math.min(300, next)));
-    setRestLeft(next);
-    setRestDone(false);
-    setRestRunning(true);
-    setActiveRestKey(key);
+    rest.start(seconds, key);
   }
 
   const back = (
@@ -538,12 +526,14 @@ function WorkoutPlayer({
     await saveNotes();
     const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/complete`, { method: "POST" });
     setPayload(next);
+    rest.stop();
     setSummary(true);
   }
 
   async function discard() {
     if (!payload) return;
     await api(`/api/sessions/${payload.session.id}`, { method: "DELETE" });
+    rest.stop();
     router.push(returnTo);
   }
 
@@ -606,13 +596,8 @@ function WorkoutPlayer({
         done={restDone}
         onDuration={chooseRest}
         onStart={() => startRest(restLeft > 0 ? restLeft : restDuration)}
-        onPause={() => setRestRunning(false)}
-        onReset={() => {
-          setRestRunning(false);
-          setRestDone(false);
-          setRestLeft(restDuration);
-          setActiveRestKey(null);
-        }}
+        onPause={() => rest.pause()}
+        onReset={() => rest.reset()}
       />
 
       {groupedRuns(payload.exercises).map((run, runIndex) => {

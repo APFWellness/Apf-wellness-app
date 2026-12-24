@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense } from "react";
 import { useSession } from "./session";
 import { MessageAlerts, useUnreadCount } from "./message-alerts";
+import { RestAwayBanner } from "./rest-session";
 
 const coachLinks = [
   { href: "/coach", label: "Roster" },
@@ -144,6 +145,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       {error && <p className="px-4 py-3 text-sm text-[#9b2c2c]">{error}</p>}
       <Suspense fallback={null}>
         <MessageAlerts />
+      </Suspense>
+      <Suspense fallback={null}>
+        <RestAwayBanner />
       </Suspense>
 
       <div className={`mx-auto flex max-w-6xl ${clientMode ? "" : "md:gap-6"}`}>

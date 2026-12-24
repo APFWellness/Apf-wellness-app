@@ -1,4 +1,4 @@
-const CACHE = "apf-wellness-v4";
+const CACHE = "apf-wellness-v5";
 const PRECACHE = [
   "/login",
   "/manifest.webmanifest",
@@ -18,6 +18,17 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const open = clients.find((client) => "focus" in client);
+      if (open) return open.focus();
+      return self.clients.openWindow("/client/workout");
+    }),
   );
 });
 

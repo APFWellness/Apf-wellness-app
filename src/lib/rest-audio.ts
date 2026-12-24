@@ -59,9 +59,9 @@ export async function unlockRestAudio() {
   unlocked = true;
 }
 
-function playTone(sound: RestTimerSound) {
+async function playTone(sound: RestTimerSound) {
   const context = getContext();
-  if (!context) return;
+  if (!context) return false;
   const audio = context;
   const start = () => {
     const now = audio.currentTime;
@@ -95,10 +95,15 @@ function playTone(sound: RestTimerSound) {
   };
 
   if (context.state === "suspended") {
-    void context.resume().then(start).catch(() => undefined);
-    return;
+    try {
+      await context.resume();
+    } catch {
+      return false;
+    }
   }
+  if (audio.state !== "running") return false;
   start();
+  return true;
 }
 
 async function playVoice(src: string) {
@@ -107,22 +112,22 @@ async function playVoice(src: string) {
   audio.currentTime = 0;
   try {
     await audio.play();
+    return true;
   } catch {
     if (!unlocked) await unlockRestAudio();
     try {
       await audio.play();
+      return true;
     } catch {
       // The browser blocked playback; the visual rest-complete state still shows.
+      return false;
     }
   }
 }
 
-export function playRestChime(sound: unknown = "chime") {
+export async function playRestChime(sound: unknown = "chime") {
   const meta = restTimerSoundMeta(sound);
-  if (meta.kind === "silent") return;
-  if (meta.kind === "voice") {
-    void playVoice(meta.src);
-    return;
-  }
-  playTone(meta.id);
+  if (meta.kind === "silent") return true;
+  if (meta.kind === "voice") return playVoice(meta.src);
+  return playTone(meta.id);
 }
