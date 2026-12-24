@@ -676,15 +676,6 @@ function WorkoutPlayer({
             </div>
             <ExerciseDemo name={move.exercise_name} videoUrl={move.video_url} mediaId={move.media_id} trainer={trainerPreview} />
             {move.cues && <p className="rounded-2xl bg-cream p-3 text-sm">{move.cues}</p>}
-            {run.tag ? (
-              <button
-                className="btn btn-ghost w-full"
-                type="button"
-                onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCountFor(move) + 1 }))}
-              >
-                + Add Set
-              </button>
-            ) : null}
           </section>
         );
 
@@ -721,20 +712,32 @@ function WorkoutPlayer({
         return (
           <div key={runIndex} className="space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2">
             <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p>
-            {run.items.map((move) => exerciseHeader(move))}
+            {run.items.map((move) => {
+              const setCount = setCountFor(move);
+              const loggedCount = payload.logs.filter((log) => log.workout_exercise_id === move.id && (log.weight != null || log.reps != null)).length;
+              return (
+                <div key={move.id} className="space-y-3">
+                  {exerciseHeader(move)}
+                  <section className="card space-y-3 p-4">
+                    <p className="text-sm text-muted">{loggedCount}/{setCount} sets saved</p>
+                    {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
+                      <div key={setNumber}>{renderSet(move, setNumber)}</div>
+                    ))}
+                    <button
+                      className="btn btn-ghost w-full"
+                      type="button"
+                      onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCount + 1 }))}
+                    >
+                      + Add Set
+                    </button>
+                  </section>
+                </div>
+              );
+            })}
             {Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => (
-              <section key={round} className="card space-y-3 p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">Round {round}</p>
-                {run.items.map((move) => (
-                  setCountFor(move) >= round ? (
-                    <div key={move.id} className="space-y-2">
-                      <p className="text-sm font-bold">{move.exercise_name}</p>
-                      {renderSet(move, round)}
-                    </div>
-                  ) : null
-                ))}
+              <div key={round}>
                 {restButton(lastMove, `After round ${round}`, roundRest, lastMove.rest_label || (roundRest ? `${roundRest} sec` : undefined))}
-              </section>
+              </div>
             ))}
           </div>
         );
