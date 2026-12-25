@@ -19,6 +19,7 @@ import { ensureScope } from "@/lib/scope";
 import { normalizeRestTimerSound } from "@/lib/rest-sounds";
 import { parseSetPlan, resizeSetPlan, setPlanIsVaried } from "@/lib/set-plan";
 import { normalizeLiftWeight } from "@/lib/lift-weight";
+import { moveNoteKey } from "@/lib/move-notes";
 import { ensureTrainerGroups, INACTIVE_ACCOUNT_MESSAGE, syncClientGroupMembership } from "@/lib/group-chat";
 import {
   CLIENT_COOKIE,
@@ -536,6 +537,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "today" && method === "GET") return true;
   if (a === "client-workouts" && method === "GET") return true;
   if (a === "workout-preview" && (method === "GET" || method === "POST")) return true;
+  if (a === "move-notes" && (method === "GET" || method === "POST")) return true;
   if (a === "schedule" && (method === "GET" || method === "POST")) return true;
   if (a === "cardio" && (method === "GET" || method === "PATCH")) return true;
   if (a === "habits" && (method === "GET" || method === "POST")) return true;
@@ -615,6 +617,8 @@ async function route(
   if (a === "workout-preview" && !b && method === "GET") return getWorkoutPreview(viewer, url);
   if (a === "workout-preview" && b === "substitute" && method === "POST") return substitutePreviewExercise(viewer, body);
   if (a === "workout-preview" && b === "revert" && method === "POST") return revertPreviewExercise(viewer, body);
+  if (a === "move-notes" && !b && method === "GET") return listMoveNotes(viewer, url);
+  if (a === "move-notes" && !b && method === "POST") return saveMoveNote(viewer, body);
   if (a === "schedule" && !b && method === "GET") return getSchedule(viewer, url);
   if (a === "schedule" && b === "move" && method === "POST") return moveScheduledWorkout(viewer, body);
   if (a === "schedule" && b === "remove" && method === "POST") return removeScheduledItem(viewer, body);
@@ -3595,7 +3599,10 @@ async function getWorkoutPreview(viewer: Viewer, url: URL) {
       name: workout.name,
       focus: workout.focus,
     },
-    exercises: exercises.map((move, index) => ({ ...move, last_time: lastTimes[index] })),
+    exercises: await withMoveNotes(
+      clientId,
+      exercises.map((move, index) => ({ ...move, last_time: lastTimes[index] })),
+    ),
   });
 }
 
@@ -3795,7 +3802,70 @@ async function getSession(viewer: Viewer, sessionId: string) {
      limit 1`,
     [session.client_id, session.workout_id, sessionId],
   );
-  return json({ session, exercises: withHistory, logs, previousLogs, previous_note: previousNote?.notes ?? "" });
+  return json({
+    session,
+    exercises: await withMoveNotes(String(session.client_id), withHistory),
+    logs,
+    previousLogs,
+    previous_note: previousNote?.notes ?? "",
+  });
+}
+
+async function withMoveNotes(clientId: string, exercises: Record<string, unknown>[]) {
+  const rows = await sql<{ note_key: string; note: string }>(
+    "select note_key, note from client_move_notes where client_id = $1",
+    [clientId],
+  );
+  const notes = new Map(rows.map((row) => [row.note_key, row.note]));
+  return exercises.map((move) => ({
+    ...move,
+    move_note:
+      notes.get(moveNoteKey(move.exercise_id ? String(move.exercise_id) : null, String(move.exercise_name ?? ""))) ?? "",
+  }));
+}
+
+async function listMoveNotes(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const notes = await sql(
+    "select note_key, exercise_id, exercise_name, note from client_move_notes where client_id = $1 order by exercise_name",
+    [clientId],
+  );
+  return json({ notes });
+}
+
+async function saveMoveNote(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = viewer.kind === "client" ? viewer.clientId : str(body.client_id);
+  if (!clientId) return badRequest("Choose a client");
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const exerciseId = str(body.exercise_id) || null;
+  let exerciseName = str(body.exercise_name).slice(0, 120);
+  if (exerciseId) {
+    const exercise = await sqlOne<{ id: string; name: string }>(
+      "select id, name from exercises where id = $1 and scope = $2",
+      [exerciseId, viewer.scope],
+    );
+    if (!exercise) return notFound("Exercise not found");
+    exerciseName = exercise.name;
+  }
+  if (!exerciseName) return badRequest("Choose an exercise");
+  const note = str(body.note).trim().slice(0, 280);
+  const noteKey = moveNoteKey(exerciseId, exerciseName);
+  if (!note) {
+    await sql("delete from client_move_notes where client_id = $1 and note_key = $2", [clientId, noteKey]);
+    return json({ note: "" });
+  }
+  await sql(
+    `insert into client_move_notes (id, client_id, note_key, exercise_id, exercise_name, note, updated_at)
+     values ($1,$2,$3,$4,$5,$6,now())
+     on conflict (client_id, note_key)
+     do update set exercise_id = excluded.exercise_id, exercise_name = excluded.exercise_name, note = excluded.note, updated_at = now()`,
+    [randomUUID(), clientId, noteKey, exerciseId, exerciseName, note],
+  );
+  return json({ note });
 }
 
 async function withSessionSubstitutions(sessions: Record<string, unknown>[]) {

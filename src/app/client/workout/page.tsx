@@ -8,6 +8,7 @@ import { ExerciseDemo } from "@/components/exercise-demo";
 import { formatRest, RestTimer } from "@/components/rest-timer";
 import { useRestSession } from "@/components/rest-session";
 import { SubstituteExerciseModal, SubstituteScopeDialog } from "@/components/substitute-exercise-modal";
+import { MoveNote } from "@/components/move-note";
 import { WorkoutCelebrationScreen, type WorkoutCelebration } from "@/components/workout-celebration";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
@@ -57,6 +58,7 @@ type Move = {
   group_tag: string | null;
   is_finisher?: boolean;
   last_time?: LastTime | null;
+  move_note?: string;
 };
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: string | number | null; reps: number | null; completed: boolean };
 type SessionPayload = {
@@ -368,6 +370,22 @@ function WorkoutPreview({
                   <p className="mt-1 text-sm font-bold">
                     {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
                   </p>
+                  <MoveNote
+                    clientId={activeClientId}
+                    exerciseId={move.exercise_id}
+                    exerciseName={move.exercise_name}
+                    note={move.move_note ?? ""}
+                    onSaved={(note) =>
+                      setPreview((current) =>
+                        current
+                          ? {
+                              ...current,
+                              exercises: current.exercises.map((item) => (item.id === move.id ? { ...item, move_note: note } : item)),
+                            }
+                          : current,
+                      )
+                    }
+                  />
                 </div>
                 {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
               </div>
@@ -779,6 +797,22 @@ function WorkoutPlayer({
                 <p className="mt-1 text-sm font-bold">
                   {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
                 </p>
+                <MoveNote
+                  clientId={activeClientId}
+                  exerciseId={move.exercise_id}
+                  exerciseName={move.exercise_name}
+                  note={move.move_note ?? ""}
+                  onSaved={(note) =>
+                    setPayload((current) =>
+                      current
+                        ? {
+                            ...current,
+                            exercises: current.exercises.map((item) => (item.id === move.id ? { ...item, move_note: note } : item)),
+                          }
+                        : current,
+                    )
+                  }
+                />
               </div>
             </div>
           </section>
@@ -857,6 +891,22 @@ function WorkoutPlayer({
                       <p className="text-sm font-bold">
                         {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
                       </p>
+                      <MoveNote
+                        clientId={activeClientId}
+                        exerciseId={move.exercise_id}
+                        exerciseName={move.exercise_name}
+                        note={move.move_note ?? ""}
+                        onSaved={(note) =>
+                          setPayload((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  exercises: current.exercises.map((item) => (item.id === move.id ? { ...item, move_note: note } : item)),
+                                }
+                              : current,
+                          )
+                        }
+                      />
                       <p className="text-xs text-muted">{loggedCount}/{setCount} sets saved</p>
                     </div>
                   </div>

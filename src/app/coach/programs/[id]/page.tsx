@@ -6,10 +6,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { parseSetPlan, resizeSetPlan, setPlanIsVaried, type SetPlanItem } from "@/lib/set-plan";
 import { groupLabel, groupedRuns } from "@/lib/supersets";
+import { MoveNote } from "@/components/move-note";
+import { moveNoteKey } from "@/lib/move-notes";
 
 type Exercise = { id: string; name: string };
 type Move = {
   id: string;
+  exercise_id: string;
   exercise_name: string;
   sets: number;
   reps: string;
@@ -197,6 +200,7 @@ export default function ProgramBuilderPage() {
   const [phaseDays, setPhaseDays] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [progression, setProgression] = useState<Progression | null>(null);
+  const [moveNotes, setMoveNotes] = useState<Record<string, string>>({});
   const opened = useRef(false);
 
   async function load() {
@@ -210,6 +214,13 @@ export default function ProgramBuilderPage() {
       if (assignedWeek) setWeek(assignedWeek);
     }
     setLibrary(await api<Exercise[]>("/api/exercises"));
+    const noteClientId = payload.program.program_kind === "client" ? payload.assigned[0]?.id : "";
+    if (noteClientId) {
+      const saved = await api<{ notes: { note_key: string; note: string }[] }>(`/api/move-notes?clientId=${noteClientId}`);
+      setMoveNotes(Object.fromEntries(saved.notes.map((row) => [row.note_key, row.note])));
+    } else {
+      setMoveNotes({});
+    }
     const roster = await api<{ id: string; name: string }[]>("/api/clients");
     setClients(roster);
     setClientId((value) => value || roster[0]?.id || "");
@@ -629,6 +640,20 @@ export default function ProgramBuilderPage() {
                         Delete
                       </button>
                     </div>
+                    {data.program.program_kind === "client" && data.assigned[0] ? (
+                      <MoveNote
+                        clientId={data.assigned[0].id}
+                        exerciseId={move.exercise_id}
+                        exerciseName={move.exercise_name}
+                        note={moveNotes[moveNoteKey(move.exercise_id, move.exercise_name)] ?? ""}
+                        onSaved={(note) =>
+                          setMoveNotes((current) => ({
+                            ...current,
+                            [moveNoteKey(move.exercise_id, move.exercise_name)]: note,
+                          }))
+                        }
+                      />
+                    ) : null}
                     <MoveTargets move={move} onSave={saveMove} />
                   </div>
                 ))}
