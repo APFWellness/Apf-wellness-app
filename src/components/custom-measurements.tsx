@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CollapsibleHistory } from "@/components/collapsible-history";
 import { api } from "@/lib/api";
-import { formatStudioDate } from "@/lib/dates";
+import { dateOnly, formatStudioDate, studioToday } from "@/lib/dates";
 
 type CustomRow = {
   id: string;
@@ -76,6 +76,7 @@ export function CustomMeasurements() {
             <input className="field" placeholder="Name, such as Bicep" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             <input className="field" placeholder="Unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
             <input className="field" placeholder="Value" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required />
+            <CustomPrevious rows={rows} name={form.name} before={form.logged_on || ""} typed={form.value} />
             <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
             <div className="flex gap-2">
               <button className="btn btn-primary flex-1" type="submit">Save</button>
@@ -107,5 +108,36 @@ export function CustomMeasurements() {
       })}
       {rows.length === 0 && <p className="text-sm text-muted">Add any extra measurement you want to track.</p>}
     </section>
+  );
+}
+
+function CustomPrevious({
+  rows,
+  name,
+  before,
+  typed,
+}: {
+  rows: CustomRow[];
+  name: string;
+  before: string;
+  typed: string;
+}) {
+  const cutoff = before || studioToday();
+  const previous = rows
+    .filter((row) => row.name.trim().toLowerCase() === name.trim().toLowerCase() && dateOnly(row.logged_on) < cutoff)
+    .sort((a, b) => dateOnly(a.logged_on).localeCompare(dateOnly(b.logged_on)))
+    .at(-1);
+  if (!name.trim()) return null;
+  if (!previous) return <p className="text-xs text-muted">No previous</p>;
+  const next = Number(typed);
+  const delta = typed.trim() && Number.isFinite(next) ? Math.round((next - previous.value) * 10) / 10 : null;
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${dateOnly(previous.logged_on)}T12:00:00Z`),
+  );
+  return (
+    <p className="text-xs text-muted">
+      Last: {previous.value} {previous.unit} · {date}
+      {delta && delta !== 0 ? ` · ${delta > 0 ? "+" : ""}${delta} ${previous.unit}` : ""}
+    </p>
   );
 }

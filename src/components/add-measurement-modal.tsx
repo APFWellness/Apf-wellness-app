@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
-import { studioToday } from "@/lib/dates";
+import { dateOnly, studioToday } from "@/lib/dates";
 
 const MEASURES = [
   ["weight", "Body weight (lb)"],
@@ -29,6 +29,54 @@ const emptyForm = {
 };
 
 type ExtraRow = { name: string; unit: string };
+type StatRow = Record<string, unknown> & { logged_on: string };
+type ExtraHistory = { name: string; unit: string; value: number; logged_on: string };
+type Previous = { value: number; unit: string; date: string };
+
+function shortDate(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${dateOnly(iso)}T12:00:00Z`),
+  );
+}
+
+function unitFor(key: string) {
+  if (key === "weight") return "lb";
+  if (key === "body_fat_pct") return "%";
+  return "in";
+}
+
+function previousStat(rows: StatRow[], key: string, before: string): Previous | null {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    if (dateOnly(row.logged_on) >= before) continue;
+    const value = Number(row[key]);
+    if (row[key] === null || row[key] === undefined || row[key] === "" || !Number.isFinite(value)) continue;
+    return { value, unit: unitFor(key), date: dateOnly(row.logged_on) };
+  }
+  return null;
+}
+
+function previousExtra(rows: ExtraHistory[], name: string, before: string): Previous | null {
+  const matches = rows
+    .filter((row) => row.name.trim().toLowerCase() === name.trim().toLowerCase() && dateOnly(row.logged_on) < before && Number.isFinite(Number(row.value)))
+    .sort((a, b) => dateOnly(a.logged_on).localeCompare(dateOnly(b.logged_on)));
+  const latest = matches.at(-1);
+  return latest ? { value: Number(latest.value), unit: latest.unit, date: dateOnly(latest.logged_on) } : null;
+}
+
+function PreviousNote({ previous, typed }: { previous: Previous | null; typed: string }) {
+  if (!previous) return <p className="text-xs text-muted">No previous</p>;
+  const next = Number(typed);
+  const delta = typed.trim() && Number.isFinite(next) ? Math.round((next - previous.value) * 10) / 10 : null;
+  const deltaText =
+    delta === null || delta === 0 ? "" : ` · ${delta > 0 ? "+" : ""}${delta} ${previous.unit}`;
+  return (
+    <p className="text-xs text-muted">
+      Last: {previous.value} {previous.unit} · {shortDate(previous.date)}
+      {deltaText}
+    </p>
+  );
+}
 
 export function AddMeasurementModal({
   clientId,
@@ -48,6 +96,9 @@ export function AddMeasurementModal({
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
   const [newExtra, setNewExtra] = useState({ name: "", unit: "in", value: "" });
   const [error, setError] = useState("");
+  const [stats, setStats] = useState<StatRow[]>([]);
+  const [extraHistory, setExtraHistory] = useState<ExtraHistory[]>([]);
+  const beforeDate = form.logged_on || studioToday();
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -58,15 +109,22 @@ export function AddMeasurementModal({
   }, [onClose]);
 
   useEffect(() => {
+    void api<StatRow[]>(`/api/stats?clientId=${clientId}`)
+      .then(setStats)
+      .catch(() => setStats([]));
     if (!clientView) return;
-    void api<ExtraRow[]>("/api/custom-measurements")
+    void api<ExtraHistory[]>("/api/custom-measurements")
       .then((rows) => {
+        setExtraHistory(rows);
         const names = new Map<string, string>();
         for (const row of rows) names.set(row.name, row.unit);
         setExtras([...names.entries()].map(([name, unit]) => ({ name, unit })));
       })
-      .catch(() => setExtras([]));
-  }, [clientView]);
+      .catch(() => {
+        setExtraHistory([]);
+        setExtras([]);
+      });
+  }, [clientId, clientView]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -113,29 +171,40 @@ export function AddMeasurementModal({
           <input className="field" type="date" value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} />
         </label>
         {MEASURES.map(([key, label]) => (
-          <input
-            key={key}
-            className="field"
-            placeholder={label}
-            value={form[key]}
-            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-          />
+          <label key={key} className="grid gap-1 text-sm font-bold">
+            {label}
+            <input
+              className="field"
+              inputMode="decimal"
+              placeholder={label}
+              value={form[key]}
+              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+            />
+            <PreviousNote previous={previousStat(stats, key, beforeDate)} typed={form[key]} />
+          </label>
         ))}
         {clientView && (
           <div className="space-y-2 rounded-2xl bg-cream p-3">
             <p className="text-sm font-bold">Extra measurements</p>
             {extras.map((extra) => (
-              <input
-                key={extra.name}
-                className="field"
-                placeholder={`${extra.name} (${extra.unit})`}
-                value={extraValues[extra.name] ?? ""}
-                onChange={(e) => setExtraValues({ ...extraValues, [extra.name]: e.target.value })}
-              />
+              <label key={extra.name} className="grid gap-1 text-sm font-bold">
+                {extra.name} ({extra.unit})
+                <input
+                  className="field"
+                  inputMode="decimal"
+                  placeholder={`${extra.name} (${extra.unit})`}
+                  value={extraValues[extra.name] ?? ""}
+                  onChange={(e) => setExtraValues({ ...extraValues, [extra.name]: e.target.value })}
+                />
+                <PreviousNote previous={previousExtra(extraHistory, extra.name, beforeDate)} typed={extraValues[extra.name] ?? ""} />
+              </label>
             ))}
             <input className="field" placeholder="New extra measurement name" value={newExtra.name} onChange={(e) => setNewExtra({ ...newExtra, name: e.target.value })} />
             <input className="field" placeholder="Unit" value={newExtra.unit} onChange={(e) => setNewExtra({ ...newExtra, unit: e.target.value })} />
             <input className="field" placeholder="Value" value={newExtra.value} onChange={(e) => setNewExtra({ ...newExtra, value: e.target.value })} />
+            {newExtra.name.trim() && (
+              <PreviousNote previous={previousExtra(extraHistory, newExtra.name.trim(), beforeDate)} typed={newExtra.value} />
+            )}
           </div>
         )}
         {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
