@@ -1,9 +1,9 @@
-import { notificationsEnabled } from "@/components/notification-toggle";
+import { deviceNotificationsReady } from "@/components/notification-toggle";
 import { playRestChime } from "@/lib/rest-audio";
 import { restTimerSoundMeta } from "@/lib/rest-sounds";
 
 async function showRestNotification(title: string, body: string, silent: boolean) {
-  if (typeof window === "undefined" || !notificationsEnabled()) return false;
+  if (typeof window === "undefined" || !deviceNotificationsReady()) return false;
   const options: NotificationOptions & { renotify?: boolean } = {
     body,
     tag: "apf-rest-complete",

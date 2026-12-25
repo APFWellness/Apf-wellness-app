@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { notificationsEnabled } from "@/components/notification-toggle";
+import { deviceNotificationsReady, notificationsPreferred } from "@/components/notification-toggle";
 import { useSession } from "@/components/session";
 
 type LatestAlert = {
@@ -74,6 +74,10 @@ export function MessageAlerts() {
         if (cancelled) return;
         window.dispatchEvent(new CustomEvent("apf-unread", { detail: data.unread }));
         const latest = data.latest;
+        if (!notificationsPreferred()) {
+          setBanner(null);
+          return;
+        }
         if (!latest) {
           setBanner(null);
           return;
@@ -106,7 +110,7 @@ export function MessageAlerts() {
         if (seen.current !== latest.message_id) {
           setBanner(latest);
           if (latest.kind) await markNotice(latest.message_id, "alerted");
-          if (notificationsEnabled()) {
+          if (deviceNotificationsReady()) {
             const note = new Notification(alertTitle(latest), {
               body: latest.kind ? "Open Chat to respond." : latest.preview,
               tag: latest.message_id,
@@ -132,11 +136,13 @@ export function MessageAlerts() {
     }
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("apf-notifications-changed", onFocus);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("apf-notifications-changed", onFocus);
     };
   }, [me, pathname, router, search]);
 

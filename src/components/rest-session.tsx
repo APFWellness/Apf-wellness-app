@@ -255,7 +255,16 @@ export function RestAwayBanner() {
   const pathname = usePathname();
   const search = useSearchParams();
   const onWorkoutPlayer = pathname === "/client/workout" && (search.get("start") === "1" || Boolean(search.get("sessionId")));
-  if (onWorkoutPlayer || !rest.workoutHref || (!rest.running && !rest.done)) return null;
+  const [alertsOn, setAlertsOn] = useState(true);
+  useEffect(() => {
+    function refresh() {
+      setAlertsOn(window.localStorage.getItem("apf-notifications") !== "0");
+    }
+    refresh();
+    window.addEventListener("apf-notifications-changed", refresh);
+    return () => window.removeEventListener("apf-notifications-changed", refresh);
+  }, []);
+  if (!alertsOn || onWorkoutPlayer || !rest.workoutHref || (!rest.running && !rest.done)) return null;
   return (
     <Link
       href={rest.workoutHref}

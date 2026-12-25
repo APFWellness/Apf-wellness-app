@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 import { studioToday } from "@/lib/dates";
 import { useSession } from "@/components/session";
+import { notificationsPreferred } from "@/components/notification-toggle";
 
 type TodayCheckIn = {
   client_id: string;
@@ -17,6 +18,16 @@ export function CheckInReminder() {
   const { me } = useSession();
   const pathname = usePathname();
   const [items, setItems] = useState<TodayCheckIn[]>([]);
+  const [alertsOn, setAlertsOn] = useState(true);
+
+  useEffect(() => {
+    function refresh() {
+      setAlertsOn(notificationsPreferred());
+    }
+    refresh();
+    window.addEventListener("apf-notifications-changed", refresh);
+    return () => window.removeEventListener("apf-notifications-changed", refresh);
+  }, []);
 
   useEffect(() => {
     if (!me || me.viewer.kind !== "trainer" || pathname.startsWith("/client")) {
@@ -29,7 +40,7 @@ export function CheckInReminder() {
       .catch(() => setItems([]));
   }, [me, pathname]);
 
-  if (!items.length || pathname.startsWith("/coach/check-ins")) return null;
+  if (!alertsOn || !items.length || pathname.startsWith("/coach/check-ins")) return null;
   const names = [...new Set(items.map((item) => item.client_name))];
   return (
     <Link href="/coach/check-ins" className="mx-auto mt-3 block max-w-6xl px-4">

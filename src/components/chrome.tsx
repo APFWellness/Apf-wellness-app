@@ -8,6 +8,7 @@ import { useSession } from "./session";
 import { MessageAlerts, useUnreadCount } from "./message-alerts";
 import { RestAwayBanner } from "./rest-session";
 import { CheckInReminder } from "./check-in-reminder";
+import { NotificationPermissionPrompt } from "./notification-toggle";
 
 const coachLinks = [
   { href: "/coach", label: "Roster" },
@@ -152,6 +153,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
         <RestAwayBanner />
       </Suspense>
       <CheckInReminder />
+      <NotificationPermissionPrompt />
 
       <div className={`mx-auto flex max-w-6xl ${clientMode ? "" : "md:gap-6"}`}>
         {!clientMode && (
