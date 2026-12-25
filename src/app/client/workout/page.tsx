@@ -8,6 +8,7 @@ import { ExerciseDemo } from "@/components/exercise-demo";
 import { formatRest, RestTimer } from "@/components/rest-timer";
 import { useRestSession } from "@/components/rest-session";
 import { SubstituteExerciseModal, SubstituteScopeDialog } from "@/components/substitute-exercise-modal";
+import { WorkoutCelebrationScreen, type WorkoutCelebration } from "@/components/workout-celebration";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
@@ -64,6 +65,7 @@ type SessionPayload = {
   exercises: Move[];
   logs: Log[];
   previousLogs: Log[];
+  celebration?: WorkoutCelebration;
 };
 type HistoryRow = {
   id: string;
@@ -438,6 +440,7 @@ function WorkoutPlayer({
   const restDone = rest.done;
   const activeRestKey = rest.activeKey;
   const [summary, setSummary] = useState(false);
+  const [celebration, setCelebration] = useState<WorkoutCelebration | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { weight: string; reps: string }>>({});
   const [extraSets, setExtraSets] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
@@ -582,6 +585,7 @@ function WorkoutPlayer({
     const next = await api<SessionPayload>(`/api/sessions/${payload.session.id}/complete`, { method: "POST" });
     setPayload(next);
     rest.stop();
+    setCelebration(next.celebration ?? null);
     setSummary(true);
   }
 
@@ -635,6 +639,13 @@ function WorkoutPlayer({
           <p>{completed} sets logged.</p>
           <button className="btn btn-primary" onClick={() => setSummary(false)}>Edit workout</button>
         </div>
+        {celebration ? (
+          <WorkoutCelebrationScreen
+            workoutName={payload.session.workout_name}
+            celebration={celebration}
+            onDone={() => setCelebration(null)}
+          />
+        ) : null}
       </div>
     );
   }

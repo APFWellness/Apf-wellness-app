@@ -101,6 +101,26 @@ button, input, select, textarea {
   color: var(--ink);
 }
 
+.celebration-spark {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #c9a36a;
+  animation: celebration-fall 1.8s ease-in forwards;
+}
+
+.celebration-spark:nth-child(even) {
+  background: #e8a6a6;
+}
+
+@keyframes celebration-fall {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(220px) scale(1); opacity: 0; }
+}
+
 .rest-timer {
   padding: 8px 10px;
 }

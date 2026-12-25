@@ -10,6 +10,7 @@ import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSe
 import { habitOccursOn } from "@/lib/habits";
 import { checkInInstancesOn, type CheckInException, type CheckInSeries } from "@/lib/check-ins";
 import { lastTimesForMoves } from "@/lib/lift-history-query";
+import { buildWorkoutCelebration } from "@/lib/workout-celebration";
 import { normalizeMeal } from "@/lib/meals";
 import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
@@ -4039,13 +4040,22 @@ async function completeSession(viewer: Viewer, sessionId: string) {
   if (viewer.kind === "client" && viewer.clientId !== session.client_id) {
     return json({ error: "You can only edit your own workout logs" }, 403);
   }
+  const current = await sqlOne<{ status: string; workout_id: string }>(
+    "select status, workout_id from workout_sessions where id = $1",
+    [sessionId],
+  );
+  const firstFinish = current?.status !== "completed";
   await sql(
     `update workout_sessions
      set status = 'completed', completed_at = coalesce(completed_at, now())
      where id = $1`,
     [sessionId],
   );
-  return getSession(viewer, sessionId);
+  const response = await getSession(viewer, sessionId);
+  if (!firstFinish || !response.ok || !current) return response;
+  const payload = await response.json();
+  const celebration = await buildWorkoutCelebration(session.client_id, sessionId, current.workout_id);
+  return json({ ...payload, celebration });
 }
 
 async function updateSession(viewer: Viewer, sessionId: string, body: Record<string, unknown>) {
