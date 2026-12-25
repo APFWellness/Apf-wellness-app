@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/session";
 import { formatRest } from "@/components/rest-timer";
-import { unlockRestAudio } from "@/lib/rest-audio";
+import { rememberRestSound, rememberedRestSound, unlockRestAudio } from "@/lib/rest-audio";
 import { alertRestComplete } from "@/lib/rest-alert";
 
 const STORAGE_KEY = "apf-rest-timer";
@@ -70,7 +70,8 @@ export function RestSessionProvider({ children }: { children: React.ReactNode })
   const runningRef = useRef(false);
   const alerted = useRef(false);
   const soundRef = useRef(sound);
-  soundRef.current = sound;
+  if (sound) soundRef.current = sound;
+  else if (!soundRef.current) soundRef.current = rememberedRestSound();
 
   const persist = useCallback((next: Partial<StoredRest> = {}) => {
     writeStored({
@@ -103,6 +104,10 @@ export function RestSessionProvider({ children }: { children: React.ReactNode })
     if (left <= 0) complete();
     else persist({ remaining: left });
   }, [complete, persist]);
+
+  useEffect(() => {
+    soundRef.current = sound ? rememberRestSound(sound) : rememberedRestSound();
+  }, [sound]);
 
   useEffect(() => {
     const stored = readStored();

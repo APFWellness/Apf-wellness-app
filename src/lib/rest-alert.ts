@@ -1,5 +1,5 @@
 import { showDeviceNotification } from "@/lib/device-notification";
-import { playRestChime } from "@/lib/rest-audio";
+import { playRestChime, vibrateRestComplete } from "@/lib/rest-audio";
 import { restTimerSoundMeta } from "@/lib/rest-sounds";
 
 async function showRestNotification(title: string, body: string, silent: boolean) {
@@ -15,11 +15,19 @@ async function showRestNotification(title: string, body: string, silent: boolean
 export async function alertRestComplete(sound: unknown) {
   const meta = restTimerSoundMeta(sound);
   if (meta.kind === "silent") return;
+  vibrateRestComplete();
   let played = false;
   try {
     played = await playRestChime(sound);
   } catch {
     played = false;
+  }
+  if (!played) {
+    try {
+      played = await playRestChime("chime");
+    } catch {
+      played = false;
+    }
   }
   const hidden = typeof document !== "undefined" && document.visibilityState !== "visible";
   if (!hidden && played) return;

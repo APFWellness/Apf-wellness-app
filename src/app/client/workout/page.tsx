@@ -16,6 +16,7 @@ import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-
 import { inferWeightUnit, numericLiftWeight, type WeightUnit } from "@/lib/lift-weight";
 import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
+import { unlockRestAudio } from "@/lib/rest-audio";
 import { releaseScreenWakeLock, requestScreenWakeLock } from "@/lib/wake-lock";
 
 function SetColumnHeaders() {
@@ -198,6 +199,7 @@ function WorkoutList() {
                     ? `/client/workout?workoutId=${workout.id}&sessionId=${workout.session_id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`
                     : `/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`
               }
+              onClick={() => void unlockRestAudio()}
             >
               {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Open Workout"}
             </Link>
@@ -205,6 +207,7 @@ function WorkoutList() {
               <Link
                 className="btn btn-ghost w-full"
                 href={`/client/workout?workoutId=${workout.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
+                onClick={() => void unlockRestAudio()}
               >
                 Start again
               </Link>
@@ -343,7 +346,7 @@ function WorkoutPreview({
         {preview.workout.focus ? <p className="mt-1 text-sm">{preview.workout.focus}</p> : null}
         <p className="mt-2 text-sm text-muted">Swap any move before you start. Substitutions carry into the session.</p>
       </div>
-      <Link className="btn btn-blush w-full" href={startHref}>
+      <Link className="btn btn-blush w-full" href={startHref} onClick={() => void unlockRestAudio()}>
         Start Workout
       </Link>
       {groupedRuns(preview.exercises).map((run, runIndex) => (
@@ -528,6 +531,7 @@ function WorkoutPlayer({
   }
 
   function startRest(seconds = restLeft || restDuration, key: string | null = null) {
+    void unlockRestAudio();
     rest.start(seconds, key);
   }
 

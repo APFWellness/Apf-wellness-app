@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
-import { playRestChime, unlockRestAudio } from "@/lib/rest-audio";
+import { playRestChime, rememberRestSound, unlockRestAudio } from "@/lib/rest-audio";
 import { REST_TIMER_SOUNDS, normalizeRestTimerSound, type RestTimerSound } from "@/lib/rest-sounds";
 
 export function RestSoundPicker() {
@@ -26,6 +26,7 @@ export function RestSoundPicker() {
     try {
       await unlockRestAudio();
       await api("/api/prefs", { method: "POST", body: JSON.stringify({ rest_timer_sound: sound }) });
+      rememberRestSound(sound);
       await refresh();
       playRestChime(sound);
       setMessage("Saved to your profile.");
