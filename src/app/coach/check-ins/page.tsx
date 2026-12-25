@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CheckInSeriesDialog } from "@/components/check-in-series-dialog";
+import { CheckInDeleteDialog, type CheckInDeleteTarget } from "@/components/check-in-delete-dialog";
 import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 
@@ -12,7 +13,9 @@ type CheckInItem = {
   client_name: string;
   title: string;
   scheduled_on: string;
+  original_on: string;
   repeat_mode: string;
+  future_count?: number;
   completed: boolean;
 };
 
@@ -49,6 +52,9 @@ export default function CoachCheckInCalendarPage() {
   const [clientId, setClientId] = useState("");
   const [pickingClient, setPickingClient] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [deleting, setDeleting] = useState<CheckInDeleteTarget | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const gridStart = startOfWeek(month);
   const byDate = useMemo(() => new Map((data?.days ?? []).map((day) => [day.date, day.check_ins])), [data]);
@@ -65,6 +71,24 @@ export default function CoachCheckInCalendarPage() {
   useEffect(() => {
     void load(month).catch((err: Error) => setError(err.message));
   }, [month]);
+
+  async function deleteCheckIn(scope: "one" | "future") {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      await api(`/api/check-ins/${deleting.series_id}/instance`, {
+        method: "POST",
+        body: JSON.stringify({ action: "delete", original_on: deleting.original_on, scope }),
+      });
+      setDeleting(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete that check-in");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -153,18 +177,34 @@ export default function CoachCheckInCalendarPage() {
         {selected.length === 0 ? <p className="text-sm text-muted">No check-ins scheduled for this day.</p> : null}
         <div className="space-y-2">
           {selected.map((item) => (
-            <Link
-              key={`${item.series_id}-${item.scheduled_on}`}
-              href={`/coach/clients/${item.client_id}?tab=calendar`}
-              className="block rounded-2xl bg-cream px-3 py-3"
-            >
-              <p className="font-bold">{item.client_name}</p>
-              <p className="text-sm text-muted">
-                {item.title} · {formatStudioDate(item.scheduled_on)}
-                {item.repeat_mode === "once" ? " · One-time" : " · Repeating"}
-                {item.completed ? " · Form submitted" : ""}
-              </p>
-            </Link>
+            <div key={`${item.series_id}-${item.scheduled_on}`} className="rounded-2xl bg-cream px-3 py-3">
+              <Link href={`/coach/clients/${item.client_id}?tab=calendar`} className="block">
+                <p className="font-bold">{item.client_name}</p>
+                <p className="text-sm text-muted">
+                  {item.title} · {formatStudioDate(item.scheduled_on)}
+                  {item.repeat_mode === "once" ? " · One-time" : " · Repeating"}
+                  {item.completed ? " · Form submitted" : ""}
+                </p>
+              </Link>
+              <button
+                className="btn btn-ghost mt-2"
+                type="button"
+                onClick={() => {
+                  setDeleteError("");
+                  setDeleting({
+                    series_id: item.series_id,
+                    original_on: item.original_on,
+                    scheduled_on: item.scheduled_on,
+                    title: item.title,
+                    client_name: item.client_name,
+                    repeat_mode: item.repeat_mode,
+                    future_count: item.future_count,
+                  });
+                }}
+              >
+                Delete
+              </button>
+            </div>
           ))}
         </div>
       </section>
@@ -196,6 +236,17 @@ export default function CoachCheckInCalendarPage() {
             <button className="btn btn-ghost w-full" type="button" onClick={() => setPickingClient(false)}>Cancel</button>
           </div>
         </div>
+      ) : null}
+
+      {deleting ? (
+        <CheckInDeleteDialog
+          target={deleting}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setDeleting(null)}
+          onDeleteOne={() => void deleteCheckIn("one")}
+          onDeleteFuture={() => void deleteCheckIn("future")}
+        />
       ) : null}
 
       {scheduling && clientId ? (

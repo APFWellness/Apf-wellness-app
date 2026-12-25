@@ -19,6 +19,12 @@ export type CheckInException = {
   scheduled_on: string | null;
 };
 
+export type CheckInFutureCut = {
+  series_id: string;
+  weekday: number | null;
+  cut_on: string;
+};
+
 function dateOnly(value: unknown) {
   return String(value ?? "").slice(0, 10);
 }
@@ -79,27 +85,55 @@ export function checkInOccursOn(series: CheckInSeries, date: string) {
   return baseOccurs(series, date) && withinCount(series, date);
 }
 
+export function checkInCutApplies(cuts: CheckInFutureCut[], seriesId: string, date: string) {
+  const weekday = studioWeekday(date);
+  return cuts.some((cut) => {
+    if (cut.series_id !== seriesId || date < dateOnly(cut.cut_on)) return false;
+    return cut.weekday == null || Number(cut.weekday) === weekday;
+  });
+}
+
 export function checkInInstancesOn(
   seriesList: CheckInSeries[],
   exceptions: CheckInException[],
   date: string,
+  cuts: CheckInFutureCut[] = [],
 ) {
   const instances: { series: CheckInSeries; original_on: string; scheduled_on: string }[] = [];
   for (const series of seriesList) {
     const movedAway = exceptions.find(
       (row) => row.series_id === series.id && dateOnly(row.original_on) === date,
     );
-    if (!movedAway && checkInOccursOn(series, date)) {
+    if (!movedAway && checkInOccursOn(series, date) && !checkInCutApplies(cuts, series.id, date)) {
       instances.push({ series, original_on: date, scheduled_on: date });
     }
     for (const row of exceptions) {
       if (row.series_id !== series.id || !row.scheduled_on) continue;
       if (dateOnly(row.scheduled_on) === date && dateOnly(row.original_on) !== date) {
+        if (checkInCutApplies(cuts, series.id, dateOnly(row.original_on))) continue;
         instances.push({ series, original_on: dateOnly(row.original_on), scheduled_on: date });
       }
     }
   }
   return instances;
+}
+
+export function futureCheckInCount(
+  series: CheckInSeries,
+  exceptions: CheckInException[],
+  cuts: CheckInFutureCut[],
+  fromDate: string,
+  weekdayOnly: boolean,
+) {
+  const weekday = studioWeekday(fromDate);
+  const end = series.ends_on ? dateOnly(series.ends_on) : addDays(fromDate, 366);
+  let count = 0;
+  for (let cursor = addDays(fromDate, 1); cursor <= end; cursor = addDays(cursor, 1)) {
+    if (weekdayOnly && studioWeekday(cursor) !== weekday) continue;
+    const instances = checkInInstancesOn([series], exceptions, cursor, cuts);
+    if (instances.some((instance) => instance.series.id === series.id)) count += 1;
+  }
+  return count;
 }
 
 export function checkInRepeatLabel(series: CheckInSeries) {

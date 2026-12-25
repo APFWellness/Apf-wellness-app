@@ -8,7 +8,7 @@ import { UnsafeUrlError } from "@/lib/ssrf";
 import { CARDIO_ACTIVITIES } from "@/lib/cardio";
 import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSeeClient } from "@/lib/client-access";
 import { habitOccursOn } from "@/lib/habits";
-import { checkInInstancesOn, type CheckInException, type CheckInSeries } from "@/lib/check-ins";
+import { checkInInstancesOn, futureCheckInCount, type CheckInException, type CheckInFutureCut, type CheckInSeries } from "@/lib/check-ins";
 import { lastTimesForMoves } from "@/lib/lift-history-query";
 import { buildWorkoutCelebration, completedWorkoutCount, workoutMilestones } from "@/lib/workout-celebration";
 import { normalizeMeal } from "@/lib/meals";
@@ -2856,6 +2856,12 @@ async function loadCheckInSeries(clientId: string) {
         [series.map((row) => row.id)],
       )
     : [];
+  const cuts = series.length
+    ? await sql<CheckInFutureCut>(
+        `select series_id, weekday, cut_on from check_in_future_cuts where series_id = any($1::uuid[])`,
+        [series.map((row) => row.id)],
+      )
+    : [];
   return {
     series: series.map((row) => ({
       ...row,
@@ -2866,6 +2872,11 @@ async function loadCheckInSeries(clientId: string) {
       ...row,
       original_on: dateOnly(row.original_on),
       scheduled_on: row.scheduled_on ? dateOnly(row.scheduled_on) : null,
+    })),
+    cuts: cuts.map((row) => ({
+      ...row,
+      weekday: row.weekday == null ? null : Number(row.weekday),
+      cut_on: dateOnly(row.cut_on),
     })),
   };
 }
@@ -2888,8 +2899,8 @@ async function measurementStatus(clientId: string, date: string) {
 }
 
 async function checkInsForDate(clientId: string, date: string) {
-  const { series, exceptions } = await loadCheckInSeries(clientId);
-  const instances = checkInInstancesOn(series, exceptions, date);
+  const { series, exceptions, cuts } = await loadCheckInSeries(clientId);
+  const instances = checkInInstancesOn(series, exceptions, date, cuts);
   const status = await measurementStatus(clientId, date);
   const result = [];
   for (const instance of instances) {
@@ -2905,6 +2916,13 @@ async function checkInsForDate(clientId: string, date: string) {
       original_on: instance.original_on,
       scheduled_on: instance.scheduled_on,
       repeat_mode: instance.series.repeat_mode,
+      future_count: futureCheckInCount(
+        instance.series,
+        exceptions,
+        cuts,
+        instance.original_on,
+        instance.series.repeat_mode === "weekly" || instance.series.repeat_mode === "biweekly",
+      ),
       form_submitted: Boolean(submission),
       submission_id: submission?.id ?? null,
       completed: Boolean(submission),
@@ -2931,9 +2949,9 @@ async function listTrainerCheckInCalendar(viewer: Viewer, url: URL) {
   const dates = Array.from({ length: days }, (_, index) => addDays(start, index));
   const byDate = new Map(dates.map((date) => [date, [] as Record<string, unknown>[]]));
   for (const client of clients) {
-    const { series, exceptions } = await loadCheckInSeries(client.id);
+    const { series, exceptions, cuts } = await loadCheckInSeries(client.id);
     for (const date of dates) {
-      const instances = checkInInstancesOn(series, exceptions, date);
+      const instances = checkInInstancesOn(series, exceptions, date, cuts);
       for (const instance of instances) {
         const submission = await sqlOne<{ id: string }>(
           `select id from check_in_submissions
@@ -2948,6 +2966,13 @@ async function listTrainerCheckInCalendar(viewer: Viewer, url: URL) {
           original_on: instance.original_on,
           scheduled_on: instance.scheduled_on,
           repeat_mode: instance.series.repeat_mode,
+          future_count: futureCheckInCount(
+            instance.series,
+            exceptions,
+            cuts,
+            instance.original_on,
+            instance.series.repeat_mode === "weekly" || instance.series.repeat_mode === "biweekly",
+          ),
           completed: Boolean(submission),
         });
       }
@@ -3087,6 +3112,20 @@ async function updateCheckInInstance(viewer: Viewer, seriesId: string, body: Rec
        on conflict (series_id, original_on) do update set scheduled_on = null`,
       [randomUUID(), seriesId, originalOn],
     );
+    if (str(body.scope) === "future" && String(row.repeat_mode || "once") !== "once") {
+      const weekday =
+        row.repeat_mode === "weekly" || row.repeat_mode === "biweekly" ? studioWeekday(originalOn) : null;
+      await sql(
+        `delete from check_in_future_cuts
+         where series_id = $1 and coalesce(weekday, 0) = coalesce($2::int, 0)`,
+        [seriesId, weekday],
+      );
+      await sql(
+        `insert into check_in_future_cuts (id, series_id, weekday, cut_on)
+         values ($1,$2,$3,$4::date)`,
+        [randomUUID(), seriesId, weekday, originalOn],
+      );
+    }
     return json({ ok: true });
   }
   const scheduledOn = str(body.scheduled_on);

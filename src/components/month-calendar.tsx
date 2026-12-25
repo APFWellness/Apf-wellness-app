@@ -8,6 +8,7 @@ import { repeatLabel } from "@/lib/habits";
 import { checkInRepeatLabel, type CheckInSeries } from "@/lib/check-ins";
 import { CheckInSeriesDialog } from "@/components/check-in-series-dialog";
 import { CheckInFormModal, type CheckInSubmission } from "@/components/check-in-form";
+import { CheckInDeleteDialog } from "@/components/check-in-delete-dialog";
 import type { CheckInTask } from "@/components/check-in-task";
 import {
   WorkoutCalendarLegend,
@@ -91,6 +92,9 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
   const [editingSeries, setEditingSeries] = useState<CheckInSeries | null>(null);
   const [seriesList, setSeriesList] = useState<CheckInSeries[]>([]);
   const [selectedCheckIn, setSelectedCheckIn] = useState<CheckInTask | null>(null);
+  const [deletingCheckIn, setDeletingCheckIn] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [viewSubmission, setViewSubmission] = useState<CheckInSubmission | null>(null);
   const [instanceDate, setInstanceDate] = useState("");
   const [selected, setSelected] = useState<
@@ -142,6 +146,25 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not move that item");
+    }
+  }
+
+  async function deleteSelectedCheckIn(scope: "one" | "future") {
+    if (!selectedCheckIn) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      await api(`/api/check-ins/${selectedCheckIn.series_id}/instance`, {
+        method: "POST",
+        body: JSON.stringify({ action: "delete", original_on: selectedCheckIn.original_on, scope }),
+      });
+      setDeletingCheckIn(false);
+      setSelectedCheckIn(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete that check-in");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -390,16 +413,11 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
               className="btn btn-ghost"
               type="button"
               onClick={() => {
-                void api(`/api/check-ins/${selectedCheckIn.series_id}/instance`, {
-                  method: "POST",
-                  body: JSON.stringify({ action: "delete", original_on: selectedCheckIn.original_on }),
-                }).then(() => {
-                  setSelectedCheckIn(null);
-                  return load();
-                });
+                setDeleteError("");
+                setDeletingCheckIn(true);
               }}
             >
-              Delete this check-in
+              Delete
             </button>
             <button
               className="btn btn-ghost"
@@ -417,6 +435,24 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
           </div>
         </section>
       )}
+
+      {deletingCheckIn && selectedCheckIn ? (
+        <CheckInDeleteDialog
+          target={{
+            series_id: selectedCheckIn.series_id,
+            original_on: selectedCheckIn.original_on,
+            scheduled_on: selectedCheckIn.scheduled_on,
+            title: selectedCheckIn.title,
+            repeat_mode: selectedCheckIn.repeat_mode,
+            future_count: selectedCheckIn.future_count,
+          }}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setDeletingCheckIn(false)}
+          onDeleteOne={() => void deleteSelectedCheckIn("one")}
+          onDeleteFuture={() => void deleteSelectedCheckIn("future")}
+        />
+      ) : null}
 
       {checkInOpen && (
         <CheckInSeriesDialog

@@ -204,7 +204,7 @@ export default function CoachClientPage() {
       {tab === "profile" && detail && (
         <ClientAccessCard clientId={params.id} status={detail.client.status ?? "active"} onChanged={() => void loadClient()} />
       )}
-      {tab === "workouts" && <WeekSchedule clientId={params.id} />}
+      {tab === "workouts" && <WeekSchedule clientId={params.id} canManageCheckIns />}
       {tab === "calendar" && <MonthCalendar clientId={params.id} />}
       {tab === "checkins" && <CheckInHistory clientId={params.id} />}
       {tab === "workouts" && (

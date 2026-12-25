@@ -15,6 +15,8 @@ export type CheckInTask = {
   weight_logged: boolean;
   measurements_logged: boolean;
   submission_id?: string | null;
+  repeat_mode?: string;
+  future_count?: number;
 };
 
 export function CheckInTaskCard({

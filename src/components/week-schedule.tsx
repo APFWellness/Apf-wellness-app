@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 import { CheckInFormModal } from "@/components/check-in-form";
 import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
+import { CheckInDeleteDialog } from "@/components/check-in-delete-dialog";
 import {
   WorkoutCalendarLegend,
   WorkoutStatusBadge,
@@ -31,10 +32,12 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function WeekSchedule({
   clientId,
   canLogCardio = false,
+  canManageCheckIns = false,
   from = "/client",
 }: {
   clientId: string;
   canLogCardio?: boolean;
+  canManageCheckIns?: boolean;
   from?: string;
 }) {
   const [start, setStart] = useState(startOfWeek(studioToday()));
@@ -43,6 +46,9 @@ export function WeekSchedule({
   const [target, setTarget] = useState("");
   const [error, setError] = useState("");
   const [openCheckIn, setOpenCheckIn] = useState<CheckInTask | null>(null);
+  const [deletingCheckIn, setDeletingCheckIn] = useState<CheckInTask | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   async function load(weekStart = start) {
     const payload = await api<{ days: ScheduleDay[] }>(`/api/schedule?clientId=${clientId}&start=${weekStart}`);
@@ -52,6 +58,25 @@ export function WeekSchedule({
   useEffect(() => {
     void load(start).catch((err: Error) => setError(err.message));
   }, [clientId, start]);
+
+  async function deleteCheckIn(scope: "one" | "future") {
+    if (!deletingCheckIn) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      await api(`/api/check-ins/${deletingCheckIn.series_id}/instance`, {
+        method: "POST",
+        body: JSON.stringify({ action: "delete", original_on: deletingCheckIn.original_on, scope }),
+      });
+      setDeletingCheckIn(null);
+      setOpenCheckIn(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete that check-in");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   async function move(workoutId: string, from: string, to: string) {
     setError("");
@@ -150,15 +175,24 @@ export function WeekSchedule({
                 </div>
               ))}
               {(day.check_ins ?? []).map((item) => (
-                <button
-                  key={`${day.date}-${item.series_id}`}
-                  className="block w-full rounded-xl bg-[#f4e4f0] p-2 text-left"
-                  type="button"
-                  onClick={() => setOpenCheckIn(item)}
-                >
-                  <p className="text-sm font-bold">{item.title}</p>
-                  <p className="text-xs text-muted">{item.completed ? "Complete" : "Due"}</p>
-                </button>
+                <div key={`${day.date}-${item.series_id}`} className="rounded-xl bg-[#f4e4f0] p-2">
+                  <button className="block w-full text-left" type="button" onClick={() => setOpenCheckIn(item)}>
+                    <p className="text-sm font-bold">{item.title}</p>
+                    <p className="text-xs text-muted">{item.completed ? "Complete" : "Due"}</p>
+                  </button>
+                  {canManageCheckIns ? (
+                    <button
+                      className="mt-1 text-xs font-bold"
+                      type="button"
+                      onClick={() => {
+                        setDeleteError("");
+                        setDeletingCheckIn(item);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
+                </div>
               ))}
               {day.workouts.length === 0 && (day.cardio ?? []).length === 0 && <p className="text-xs text-muted">Rest</p>}
             </div>
@@ -189,6 +223,23 @@ export function WeekSchedule({
         </form>
       )}
       {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
+      {deletingCheckIn ? (
+        <CheckInDeleteDialog
+          target={{
+            series_id: deletingCheckIn.series_id,
+            original_on: deletingCheckIn.original_on,
+            scheduled_on: deletingCheckIn.scheduled_on,
+            title: deletingCheckIn.title,
+            repeat_mode: deletingCheckIn.repeat_mode,
+            future_count: deletingCheckIn.future_count,
+          }}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setDeletingCheckIn(null)}
+          onDeleteOne={() => void deleteCheckIn("one")}
+          onDeleteFuture={() => void deleteCheckIn("future")}
+        />
+      ) : null}
       {openCheckIn && canLogCardio && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setOpenCheckIn(null)}>
           <div className="w-full max-w-lg" onClick={(event) => event.stopPropagation()}>
