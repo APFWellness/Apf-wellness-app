@@ -712,6 +712,9 @@ async function route(
   if (a === "friends" && b && c === "messages" && method === "POST") return sendFriendMessage(viewer, b, body);
   if (a === "friends" && b && c === "read" && method === "POST") return markFriendThreadRead(viewer, b);
   if (a === "friends" && b && !c && method === "DELETE") return removeFriend(viewer, b);
+  if (a === "friends" && b === "notices" && c && d === "alerted" && method === "POST") return markFriendNotice(viewer, c, "alerted");
+  if (a === "friends" && b === "notices" && c && d === "seen" && method === "POST") return markFriendNotice(viewer, c, "seen");
+  if (a === "friends" && b === "notices" && c === "seen" && method === "POST") return markFriendNoticesSeen(viewer, body);
   if (a === "group-threads" && !b && method === "GET") return listGroupThreads(viewer);
   if (a === "group-threads" && b && c === "messages" && method === "GET") return getGroupMessages(viewer, b);
   if (a === "group-threads" && b && c === "messages" && method === "POST") return sendGroupMessage(viewer, b, body);
@@ -5692,44 +5695,55 @@ async function getUnreadMessages(viewer: Viewer) {
     );
     const friendUnread = await friendUnreadFor(clientId);
     const pending = await pendingFriendRequestCount(clientId);
+    const notices = await unseenFriendNotices(clientId);
+    const acceptedUnseen = notices.filter((notice) => notice.kind === "accepted").length;
     const coachLatest = rows[0] ?? null;
     const friendLatest = friendUnread[0] ?? null;
     const latestFriendIsNewer =
       friendLatest && (!coachLatest || String(friendLatest.created_at) > String(coachLatest.created_at));
     const group = await groupUnreadLatest(viewer);
-    const unread = rows.length + friendUnread.length + pending + group.unread;
-    const currentLatest = latestFriendIsNewer
-      ? { created_at: friendLatest?.created_at ?? "" }
+    const unread = rows.length + friendUnread.length + pending + acceptedUnseen + group.unread;
+    const messageLatest = latestFriendIsNewer
+      ? {
+          message_id: friendLatest.id,
+          client_id: clientId,
+          friend_id: friendLatest.friend_id,
+          name: friendLatest.name,
+          preview: friendLatest.preview,
+          created_at: friendLatest.created_at,
+        }
       : coachLatest
-        ? { created_at: coachLatest.created_at }
+        ? {
+            message_id: coachLatest.id,
+            client_id: clientId,
+            name: coachLatest.sender_name,
+            preview: coachLatest.body.slice(0, 140),
+            created_at: coachLatest.created_at,
+          }
         : null;
-    const groupIsNewer = group.latest && (!currentLatest || String(group.latest.created_at) > String(currentLatest.created_at));
+    const currentLatest = group.latest && (!messageLatest || String(group.latest.created_at) > String(messageLatest.created_at))
+      ? group.latest
+      : messageLatest;
+    const notice = notices[0] ?? null;
+    const noticeIsNewer = notice && (!currentLatest || stamp(notice.created_at) > stamp(currentLatest.created_at));
     return json({
       unread,
       pending_requests: pending,
       threads: rows.length
         ? [{ client_id: clientId, name: coachLatest?.sender_name ?? "Coach", unread: rows.length, preview: coachLatest?.body ?? "" }]
         : [],
-      latest: groupIsNewer
-        ? group.latest
-        : latestFriendIsNewer
-          ? {
-              message_id: friendLatest.id,
-              client_id: clientId,
-              friend_id: friendLatest.friend_id,
-              name: friendLatest.name,
-              preview: friendLatest.preview,
-              created_at: friendLatest.created_at,
-            }
-          : coachLatest
-            ? {
-                message_id: coachLatest.id,
-                client_id: clientId,
-                name: coachLatest.sender_name,
-                preview: coachLatest.body.slice(0, 140),
-                created_at: coachLatest.created_at,
-              }
-            : null,
+      latest: noticeIsNewer
+        ? {
+            message_id: notice.id,
+            client_id: clientId,
+            friend_id: notice.other_client_id,
+            kind: notice.kind === "accepted" ? "friend_accepted" : "friend_request",
+            name: notice.name,
+            preview: notice.kind === "accepted" ? `${notice.name} accepted your friend request` : `${notice.name} sent you a friend request`,
+            alerted: Boolean(notice.alerted_at),
+            created_at: notice.created_at,
+          }
+        : currentLatest,
     });
   }
 
@@ -5916,6 +5930,7 @@ async function sendFriendRequest(viewer: Viewer, body: Record<string, unknown>) 
   if (existing?.status === "pending" && existing.requester_id === clientId) return badRequest("Friend request already sent");
   if (existing?.status === "pending" && existing.requester_id === otherId) {
     await sql("update client_friendships set status = 'accepted', responded_at = now() where id = $1", [existing.id]);
+    await noteFriendAccepted(existing.id, otherId, clientId);
     return json({ id: existing.id, status: "accepted" });
   }
   const id = randomUUID();
@@ -5924,6 +5939,7 @@ async function sendFriendRequest(viewer: Viewer, body: Record<string, unknown>) 
      values ($1,$2,$3,$4,'pending')`,
     [id, viewer.scope, clientId, otherId],
   );
+  await noteFriendRequest(id, otherId, clientId);
   return json({ id, status: "pending" }, 201);
 }
 
@@ -5945,6 +5961,7 @@ async function respondFriendRequest(viewer: Viewer, friendshipId: string, action
     return json({ ok: true });
   }
   await sql("update client_friendships set status = 'accepted', responded_at = now() where id = $1", [friendshipId]);
+  await noteFriendAccepted(friendshipId, row.requester_id, viewer.clientId!);
   return json({ ok: true, status: "accepted" });
 }
 
@@ -6033,6 +6050,105 @@ async function removeFriend(viewer: Viewer, friendId: string) {
   const friendship = await acceptedFriendship(viewer, friendId);
   if (!friendship) return notFound("Friend not found");
   await sql("delete from client_friendships where id = $1", [friendship.id]);
+  return json({ ok: true });
+}
+
+async function noteFriendRequest(friendshipId: string, addresseeId: string, requesterId: string) {
+  await sql(
+    `insert into friend_request_notices (id, client_id, friendship_id, other_client_id, kind)
+     values ($1,$2,$3,$4,'incoming')
+     on conflict (client_id, friendship_id, kind) do nothing`,
+    [randomUUID(), addresseeId, friendshipId, requesterId],
+  );
+}
+
+async function noteFriendAccepted(friendshipId: string, requesterId: string, addresseeId: string) {
+  await sql(
+    `update friend_request_notices
+     set seen_at = coalesce(seen_at, now())
+     where friendship_id = $1 and kind = 'incoming'`,
+    [friendshipId],
+  );
+  await sql(
+    `insert into friend_request_notices (id, client_id, friendship_id, other_client_id, kind)
+     values ($1,$2,$3,$4,'accepted')
+     on conflict (client_id, friendship_id, kind) do nothing`,
+    [randomUUID(), requesterId, friendshipId, addresseeId],
+  );
+}
+
+function stamp(value: unknown) {
+  if (value instanceof Date) return value.toISOString();
+  const text = String(value ?? "");
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : text;
+}
+
+async function unseenFriendNotices(clientId: string) {
+  return sql<{
+    id: string;
+    kind: "incoming" | "accepted";
+    other_client_id: string;
+    name: string;
+    created_at: string;
+    alerted_at: string | null;
+  }>(
+    `select n.id, n.kind, n.other_client_id, c.name, n.created_at, n.alerted_at
+     from friend_request_notices n
+     join clients c on c.id = n.other_client_id
+     join client_friendships f on f.id = n.friendship_id
+     where n.client_id = $1 and n.seen_at is null
+       and (
+         (n.kind = 'incoming' and f.status = 'pending' and f.addressee_id = $1)
+         or (n.kind = 'accepted' and f.status = 'accepted')
+       )
+     order by n.created_at desc`,
+    [clientId],
+  );
+}
+
+async function markFriendNotice(viewer: Viewer, noticeId: string, field: "alerted" | "seen") {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  if (field === "alerted") {
+    await sql(
+      `update friend_request_notices
+       set alerted_at = coalesce(alerted_at, now())
+       where id = $1 and client_id = $2`,
+      [noticeId, viewer.clientId],
+    );
+  } else {
+    await sql(
+      `update friend_request_notices
+       set seen_at = coalesce(seen_at, now())
+       where id = $1 and client_id = $2`,
+      [noticeId, viewer.clientId],
+    );
+  }
+  return json({ ok: true });
+}
+
+async function markFriendNoticesSeen(viewer: Viewer, body: Record<string, unknown>) {
+  const denied = clientOnly(viewer);
+  if (denied) return denied;
+  const kind = str(body.kind);
+  const friendId = str(body.friend_id);
+  if (kind !== "incoming" && kind !== "accepted") return badRequest("Choose a notice type");
+  if (kind === "accepted" && friendId) {
+    await sql(
+      `update friend_request_notices
+       set seen_at = coalesce(seen_at, now())
+       where client_id = $1 and kind = 'accepted' and other_client_id = $2 and seen_at is null`,
+      [viewer.clientId, friendId],
+    );
+  } else {
+    await sql(
+      `update friend_request_notices
+       set seen_at = coalesce(seen_at, now())
+       where client_id = $1 and kind = $2 and seen_at is null`,
+      [viewer.clientId, kind],
+    );
+  }
   return json({ ok: true });
 }
 

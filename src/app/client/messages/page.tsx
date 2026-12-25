@@ -87,7 +87,11 @@ function ClientChat() {
           await refreshBadge();
         } else {
           await loadFriends();
-          if (friendId) await loadFriendThread(friendId);
+          await api("/api/friends/notices/seen", { method: "POST", body: JSON.stringify({ kind: "incoming" }) });
+          if (friendId) {
+            await loadFriendThread(friendId);
+            await api("/api/friends/notices/seen", { method: "POST", body: JSON.stringify({ kind: "accepted", friend_id: friendId }) });
+          }
         }
         if (!cancelled) {
           setError("");
