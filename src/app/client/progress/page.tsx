@@ -8,6 +8,7 @@ import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { api } from "@/lib/api";
 import { CheckInHistory } from "@/components/check-in-history";
+import { WorkoutMilestones } from "@/components/workout-milestones";
 
 type Photo = ProgressPhoto;
 
@@ -52,6 +53,7 @@ export default function ProgressPage() {
   return (
     <div className="space-y-4">
       <h1 className="display text-4xl">Progress</h1>
+      <WorkoutMilestones clientId={clientId} />
       <BodyStatsPanel clientId={clientId} />
       {me?.viewer.kind === "client" && <CheckInHistory clientId={clientId} />}
       {me?.viewer.kind === "client" && <CustomMeasurements />}

@@ -11,7 +11,42 @@ export type WorkoutCelebration = {
   improved: boolean;
   headline: string;
   items: CelebrationItem[];
+  completed_count: number;
+  milestone: number | null;
 };
+
+export type WorkoutMilestones = {
+  completed_count: number;
+  unlocked: number[];
+  next_milestone: number;
+};
+
+export function isWorkoutMilestone(count: number) {
+  return count === 25 || count === 50 || count === 75 || count === 100 || (count > 100 && count % 50 === 0);
+}
+
+export function workoutMilestones(count: number): WorkoutMilestones {
+  const unlocked: number[] = [];
+  for (const mark of [25, 50, 75, 100]) {
+    if (count >= mark) unlocked.push(mark);
+  }
+  for (let mark = 150; mark <= count; mark += 50) unlocked.push(mark);
+  const next = count < 25 ? 25 : count < 50 ? 50 : count < 75 ? 75 : count < 100 ? 100 : Math.floor(count / 50) * 50 + 50;
+  return { completed_count: count, unlocked, next_milestone: next };
+}
+
+export async function completedWorkoutCount(clientId: string) {
+  const row = await sqlOneCount(clientId);
+  return row;
+}
+
+async function sqlOneCount(clientId: string) {
+  const rows = await sql<{ n: string }>(
+    "select count(*)::text as n from workout_sessions where client_id = $1 and status = 'completed'",
+    [clientId],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
 
 type HistoryRow = {
   session_id: string;
@@ -170,9 +205,12 @@ export async function buildWorkoutCelebration(
   }
 
   const improved = items.length > 0;
+  const completedCount = await completedWorkoutCount(clientId);
   return {
     improved,
     headline: improved ? "Way to go — you crushed it!" : "Way to go, you crushed it today!",
     items,
+    completed_count: completedCount,
+    milestone: isWorkoutMilestone(completedCount) ? completedCount : null,
   };
 }

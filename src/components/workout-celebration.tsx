@@ -4,6 +4,8 @@ export type WorkoutCelebration = {
   improved: boolean;
   headline: string;
   items: { kind: string; text: string }[];
+  completed_count?: number;
+  milestone?: number | null;
 };
 
 export function WorkoutCelebrationScreen({
@@ -16,11 +18,17 @@ export function WorkoutCelebrationScreen({
   onDone: () => void;
 }) {
   const hasPr = celebration.items.some((item) => item.kind === "weight_pr" || item.kind === "volume_pr");
+  const milestone = celebration.milestone ?? null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 sm:items-center">
       <div className="card relative max-h-[92dvh] w-full max-w-lg overflow-y-auto p-5 text-center">
-        {hasPr ? <Sparkles /> : null}
+        {hasPr || milestone ? <Sparkles /> : null}
         <CelebrationArt />
+        {milestone ? (
+          <p className="mx-auto mt-3 inline-flex rounded-full bg-charcoal px-4 py-2 text-sm font-bold text-white">
+            {milestone} Workouts Complete!
+          </p>
+        ) : null}
         <p className="mt-3 text-xs font-bold uppercase tracking-[0.16em] text-muted">{workoutName}</p>
         <h1 className="display mt-2 text-4xl">{celebration.headline}</h1>
         {celebration.improved ? (

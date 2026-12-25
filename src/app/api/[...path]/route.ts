@@ -10,7 +10,7 @@ import { ClientAccessDenied, clientCanEditOwnMacros, isManagerRole, trainerCanSe
 import { habitOccursOn } from "@/lib/habits";
 import { checkInInstancesOn, type CheckInException, type CheckInSeries } from "@/lib/check-ins";
 import { lastTimesForMoves } from "@/lib/lift-history-query";
-import { buildWorkoutCelebration } from "@/lib/workout-celebration";
+import { buildWorkoutCelebration, completedWorkoutCount, workoutMilestones } from "@/lib/workout-celebration";
 import { normalizeMeal } from "@/lib/meals";
 import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
 import { clearLoginFailures, loginLocked, recordLoginFailure } from "@/lib/login-limit";
@@ -542,6 +542,7 @@ function clientAllowed(method: string, path: string[]): boolean {
   if (a === "check-ins" && (method === "GET" || method === "POST" || method === "PATCH" || method === "DELETE")) return true;
   if (a === "check-in-submissions" && (method === "GET" || method === "POST")) return true;
   if (a === "sessions") return true;
+  if (a === "workout-milestones" && method === "GET") return true;
   if (a === "exercises" && method === "GET") return true;
   if (a === "exercise-substitutes" && method === "GET") return true;
   if (a === "nutrition") return true;
@@ -657,6 +658,7 @@ async function route(
   if (a === "sessions" && b && !c && method === "DELETE") return discardSession(viewer, b);
   if (a === "sessions" && b && c === "sets" && method === "POST") return logSet(viewer, b, body);
   if (a === "sessions" && b && c === "complete" && method === "POST") return completeSession(viewer, b);
+  if (a === "workout-milestones" && method === "GET") return getWorkoutMilestones(viewer, url);
   if (a === "sessions" && b && c === "substitute" && method === "POST") return substituteSessionExercise(viewer, b, body);
   if (a === "sessions" && b && c === "revert-substitute" && method === "POST") return revertSessionExercise(viewer, b, body);
 
@@ -4032,6 +4034,12 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
     ],
   );
   return getSession(viewer, sessionId);
+}
+
+async function getWorkoutMilestones(viewer: Viewer, url: URL) {
+  const clientId = await resolveClientId(viewer, url);
+  if (!clientId) return badRequest("Choose a client");
+  return json(workoutMilestones(await completedWorkoutCount(clientId)));
 }
 
 async function completeSession(viewer: Viewer, sessionId: string) {
