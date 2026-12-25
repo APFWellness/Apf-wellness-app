@@ -13,6 +13,7 @@ type HistoryLog = {
   workout_exercise_id: string;
   set_number: number;
   weight: number | string | null;
+  weight_unit: string | null;
   reps: number | string | null;
   logged_at: string | Date;
   performed_exercise_id: string | null;
@@ -46,6 +47,7 @@ export async function lastTimesForMoves(
         sl.workout_exercise_id,
         sl.set_number,
         sl.weight,
+        sl.weight_unit,
         sl.reps,
         coalesce(s.completed_at, s.started_at) as logged_at,
         coalesce(sub.substitute_exercise_id, we.exercise_id) as performed_exercise_id,
@@ -78,6 +80,7 @@ export async function lastTimesForMoves(
     const set = {
       set_number: Number(row.set_number),
       weight: normalizeLiftWeight(row.weight),
+      weight_unit: row.weight_unit,
       reps: asNumber(row.reps),
     };
     if (existing) {

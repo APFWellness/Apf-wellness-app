@@ -419,14 +419,15 @@ async function cloneProductionToPreview(): Promise<void> {
     );
     for (const row of logs) {
       await sql(
-        `insert into set_logs (id, session_id, workout_exercise_id, set_number, weight, reps, completed)
-         values ($1,$2,$3,$4,$5,$6,$7)`,
+        `insert into set_logs (id, session_id, workout_exercise_id, set_number, weight, weight_unit, reps, completed)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [
           randomUUID(),
           sessionMap.get(String(row.session_id)),
           workoutExerciseMap.get(String(row.workout_exercise_id)),
           row.set_number,
           row.weight,
+          row.weight_unit ?? null,
           row.reps,
           row.completed,
         ],

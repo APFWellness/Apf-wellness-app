@@ -80,7 +80,7 @@ export function MoveNote({
         type="button"
         onClick={() => setEditing(true)}
       >
-        <span aria-hidden="true">＋</span> Move note
+        <span aria-hidden="true">＋</span> Exercise note
       </button>
     );
   }
@@ -92,7 +92,7 @@ export function MoveNote({
         type="button"
         onClick={() => setEditing(true)}
       >
-        <span className="font-bold">Setup note: </span>
+        <span className="font-bold">Exercise note: </span>
         {saved}
       </button>
     );
@@ -101,13 +101,13 @@ export function MoveNote({
   return (
     <div className="mt-2 space-y-1">
       <label className="grid gap-1 text-sm font-bold">
-        Setup note
+        Exercise note
         <input
           className="field"
           value={draft}
           autoFocus
           placeholder="Machine height, seat pin, cable notch"
-          aria-label={`${exerciseName} move note`}
+          aria-label={`${exerciseName} exercise note`}
           onChange={(event) => {
             const next = event.target.value;
             setDraft(next);

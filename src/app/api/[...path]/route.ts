@@ -18,7 +18,7 @@ import { sniffMediaType } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
 import { normalizeRestTimerSound } from "@/lib/rest-sounds";
 import { parseSetPlan, resizeSetPlan, setPlanIsVaried } from "@/lib/set-plan";
-import { normalizeLiftWeight } from "@/lib/lift-weight";
+import { inferWeightUnit, normalizeLiftWeight } from "@/lib/lift-weight";
 import { moveNoteKey } from "@/lib/move-notes";
 import { ensureTrainerGroups, INACTIVE_ACCOUNT_MESSAGE, syncClientGroupMembership } from "@/lib/group-chat";
 import {
@@ -4078,13 +4078,14 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
   );
   await sql(
     `insert into set_logs (
-        id, session_id, workout_exercise_id, set_number, weight, reps, completed,
+        id, session_id, workout_exercise_id, set_number, weight, weight_unit, reps, completed,
         substituted_from_exercise_name, substitute_exercise_id, substitute_exercise_name
      )
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      on conflict (session_id, workout_exercise_id, set_number)
      do update set
        weight = excluded.weight,
+       weight_unit = excluded.weight_unit,
        reps = excluded.reps,
        completed = excluded.completed,
        substituted_from_exercise_name = excluded.substituted_from_exercise_name,
@@ -4096,6 +4097,7 @@ async function logSet(viewer: Viewer, sessionId: string, body: Record<string, un
       workoutExerciseId,
       setNumber,
       normalizeLiftWeight(body.weight),
+      inferWeightUnit(body.weight, body.weight_unit),
       body.reps === "" || body.reps === undefined ? null : num(body.reps),
       body.completed !== false,
       swap?.original_exercise_name ?? null,

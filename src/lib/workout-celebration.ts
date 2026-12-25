@@ -1,6 +1,6 @@
 import { sql } from "@/lib/db";
 import { samePerformedMove, type PerformedMove } from "@/lib/lift-history";
-import { numericLiftWeight } from "@/lib/lift-weight";
+import { inferWeightUnit, numericLiftWeight, weightInPounds, type WeightUnit } from "@/lib/lift-weight";
 
 export type CelebrationItem = {
   kind: "weight_pr" | "weight_up" | "volume_pr" | "volume_up" | "workout_volume";
@@ -53,6 +53,7 @@ type HistoryRow = {
   workout_id: string;
   workout_exercise_id: string;
   weight: string | null;
+  weight_unit: string | null;
   reps: number | string | null;
   logged_at: string | Date;
   performed_exercise_id: string | null;
@@ -64,8 +65,11 @@ type SessionStats = {
   workout_id: string;
   logged_at: number;
   performed: PerformedMove;
-  maxWeight: number | null;
-  volume: number;
+  maxWeightLb: number | null;
+  maxWeightLabel: string;
+  volumeLb: number;
+  volumeDisplay: number;
+  volumeUnit: WeightUnit | "mixed" | null;
 };
 
 function repsOf(value: number | string | null): number | null {
@@ -79,17 +83,33 @@ function timeOf(value: string | Date): number {
   return Number.isFinite(time) ? time : 0;
 }
 
-function formatLb(value: number): string {
+function formatAmount(value: number, unit: WeightUnit | "mixed" | null): string {
   const rounded = Math.round(value * 10) / 10;
-  return `${rounded.toLocaleString("en-US")} lb`;
+  const label = unit === "kg" ? "kg" : "lb";
+  return `${rounded.toLocaleString("en-US")} ${label}`;
 }
 
-function addSet(stats: SessionStats, weight: string | null, reps: number | string | null) {
-  const amount = numericLiftWeight(weight);
+function volumeLabel(stats: SessionStats): string {
+  if (stats.volumeUnit === "kg") return formatAmount(stats.volumeDisplay, "kg");
+  return formatAmount(stats.volumeLb, "lb");
+}
+
+function addSet(stats: SessionStats, weight: string | null, unit: string | null, reps: number | string | null) {
+  const pounds = weightInPounds(weight, unit);
   const count = repsOf(reps);
-  if (amount == null || count == null) return;
-  stats.maxWeight = stats.maxWeight == null ? amount : Math.max(stats.maxWeight, amount);
-  stats.volume += count * amount;
+  if (pounds == null || count == null) return;
+  const resolved = inferWeightUnit(weight, unit);
+  if (resolved === "band") return;
+  const logged = numericLiftWeight(weight);
+  if (stats.maxWeightLb == null || pounds > stats.maxWeightLb) {
+    stats.maxWeightLb = pounds;
+    stats.maxWeightLabel = logged == null ? formatAmount(pounds, "lb") : `${logged} ${resolved}`;
+  }
+  stats.volumeLb += count * pounds;
+  if (stats.volumeUnit == null) stats.volumeUnit = resolved;
+  else if (stats.volumeUnit !== resolved) stats.volumeUnit = "mixed";
+  if (stats.volumeUnit === "kg" && logged != null) stats.volumeDisplay += count * logged;
+  else stats.volumeDisplay = stats.volumeLb;
 }
 
 function groupSessions(rows: HistoryRow[]): SessionStats[] {
@@ -106,12 +126,15 @@ function groupSessions(rows: HistoryRow[]): SessionStats[] {
           exercise_id: row.performed_exercise_id,
           exercise_name: row.performed_exercise_name,
         },
-        maxWeight: null,
-        volume: 0,
+        maxWeightLb: null,
+        maxWeightLabel: "",
+        volumeLb: 0,
+        volumeDisplay: 0,
+        volumeUnit: null,
       };
       slots.set(key, slot);
     }
-    addSet(slot, row.weight, row.reps);
+    addSet(slot, row.weight, row.weight_unit, row.reps);
   }
   return [...slots.values()];
 }
@@ -123,6 +146,7 @@ async function sessionLogs(clientId: string, sessionId: string, priorOnly: boole
         s.workout_id,
         sl.workout_exercise_id,
         sl.weight,
+        sl.weight_unit,
         sl.reps,
         coalesce(s.completed_at, s.started_at) as logged_at,
         coalesce(sub.substitute_exercise_id, we.exercise_id) as performed_exercise_id,
@@ -151,55 +175,65 @@ export async function buildWorkoutCelebration(
   const items: CelebrationItem[] = [];
 
   for (const move of current) {
-    if (move.maxWeight == null && move.volume <= 0) continue;
+    if (move.maxWeightLb == null && move.volumeLb <= 0) continue;
     const history = prior
       .filter((slot) => samePerformedMove(move.performed, slot.performed))
       .sort((a, b) => b.logged_at - a.logged_at);
     const last = history[0] ?? null;
-    const bestWeight = history.reduce<number | null>((best, slot) => {
-      if (slot.maxWeight == null) return best;
-      return best == null ? slot.maxWeight : Math.max(best, slot.maxWeight);
+    const bestSlot = history.reduce<SessionStats | null>((best, slot) => {
+      if (slot.maxWeightLb == null) return best;
+      return best == null || best.maxWeightLb == null || slot.maxWeightLb > best.maxWeightLb ? slot : best;
     }, null);
-    const bestVolume = history.reduce((best, slot) => Math.max(best, slot.volume), 0);
+    const bestVolume = history.reduce((best, slot) => Math.max(best, slot.volumeLb), 0);
+    const bestVolumeSlot = history.find((slot) => slot.volumeLb === bestVolume) ?? null;
     const name = move.performed.exercise_name;
 
-    if (move.maxWeight != null && bestWeight != null && move.maxWeight > bestWeight) {
+    if (move.maxWeightLb != null && bestSlot?.maxWeightLb != null && move.maxWeightLb > bestSlot.maxWeightLb) {
       items.push({
         kind: "weight_pr",
-        text: `New PR: ${name} ${formatLb(move.maxWeight)} (prev best ${formatLb(bestWeight)})`,
+        text: `New PR: ${name} ${move.maxWeightLabel} (prev best ${bestSlot.maxWeightLabel})`,
       });
-    } else if (move.maxWeight != null && last?.maxWeight != null && move.maxWeight > last.maxWeight) {
+    } else if (move.maxWeightLb != null && last?.maxWeightLb != null && move.maxWeightLb > last.maxWeightLb) {
       items.push({
         kind: "weight_up",
-        text: `Increased weight: ${name} ${formatLb(move.maxWeight)} (last time ${formatLb(last.maxWeight)})`,
+        text: `Increased weight: ${name} ${move.maxWeightLabel} (last time ${last.maxWeightLabel})`,
       });
     }
 
-    if (move.volume > 0 && bestVolume > 0 && move.volume > bestVolume) {
+    if (move.volumeLb > 0 && bestVolume > 0 && move.volumeLb > bestVolume) {
       items.push({
         kind: "volume_pr",
-        text: `Volume PR: ${name} ${formatLb(move.volume)} (prev best ${formatLb(bestVolume)})`,
+        text: `Volume PR: ${name} ${volumeLabel(move)} (prev best ${bestVolumeSlot ? volumeLabel(bestVolumeSlot) : formatAmount(bestVolume, "lb")})`,
       });
-    } else if (move.volume > 0 && last && last.volume > 0 && move.volume > last.volume) {
+    } else if (move.volumeLb > 0 && last && last.volumeLb > 0 && move.volumeLb > last.volumeLb) {
       items.push({
         kind: "volume_up",
-        text: `Increased volume: ${name} ${formatLb(move.volume)} (last time ${formatLb(last.volume)})`,
+        text: `Increased volume: ${name} ${volumeLabel(move)} (last time ${volumeLabel(last)})`,
       });
     }
   }
 
-  const currentWorkoutVolume = current.reduce((sum, slot) => sum + slot.volume, 0);
+  const currentWorkoutVolume = current.reduce((sum, slot) => sum + slot.volumeLb, 0);
   const previousWorkout = prior
     .filter((slot) => slot.workout_id === workoutId)
     .sort((a, b) => b.logged_at - a.logged_at)[0];
   if (previousWorkout && currentWorkoutVolume > 0) {
-    const previousVolume = prior
-      .filter((slot) => slot.session_id === previousWorkout.session_id)
-      .reduce((sum, slot) => sum + slot.volume, 0);
+    const previousSlots = prior.filter((slot) => slot.session_id === previousWorkout.session_id);
+    const previousVolume = previousSlots.reduce((sum, slot) => sum + slot.volumeLb, 0);
     if (previousVolume > 0 && currentWorkoutVolume > previousVolume) {
+      const currentUnits = new Set(current.map((slot) => slot.volumeUnit).filter(Boolean));
+      const previousUnits = new Set(previousSlots.map((slot) => slot.volumeUnit).filter(Boolean));
+      const currentLabel =
+        currentUnits.size === 1 && currentUnits.has("kg")
+          ? formatAmount(current.reduce((sum, slot) => sum + slot.volumeDisplay, 0), "kg")
+          : formatAmount(currentWorkoutVolume, "lb");
+      const previousLabel =
+        previousUnits.size === 1 && previousUnits.has("kg")
+          ? formatAmount(previousSlots.reduce((sum, slot) => sum + slot.volumeDisplay, 0), "kg")
+          : formatAmount(previousVolume, "lb");
       items.push({
         kind: "workout_volume",
-        text: `Workout volume up: ${formatLb(currentWorkoutVolume)} (last time ${formatLb(previousVolume)})`,
+        text: `Workout volume up: ${currentLabel} (last time ${previousLabel})`,
       });
     }
   }
