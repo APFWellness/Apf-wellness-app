@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { deviceNotificationsReady, notificationsPreferred } from "@/components/notification-toggle";
+import { notificationsPreferred } from "@/components/notification-toggle";
+import { showDeviceNotification } from "@/lib/device-notification";
 import { useSession } from "@/components/session";
 
 type LatestAlert = {
@@ -109,21 +110,22 @@ export function MessageAlerts() {
         }
         if (seen.current !== latest.message_id) {
           setBanner(latest);
+          seen.current = latest.message_id;
           if (latest.kind) await markNotice(latest.message_id, "alerted");
-          if (deviceNotificationsReady()) {
-            const note = new Notification(alertTitle(latest), {
+          const href = alertHref(me?.viewer.kind, latest);
+          void showDeviceNotification(
+            alertTitle(latest),
+            {
               body: latest.kind ? "Open Chat to respond." : latest.preview,
               tag: latest.message_id,
-            });
-            note.onclick = () => {
-              window.focus();
+              data: { url: href },
+            },
+            () => {
               if (latest.kind) void markNotice(latest.message_id, "seen");
-              router.push(alertHref(me?.viewer.kind, latest));
-              note.close();
-            };
-          }
+              router.push(href);
+            },
+          );
         }
-        seen.current = latest.message_id;
       } catch {
         // Keep the last badge if a poll fails.
       }

@@ -1,4 +1,4 @@
-const CACHE = "apf-wellness-v7";
+const CACHE = "apf-wellness-v8";
 const PRECACHE = [
   "/login",
   "/manifest.webmanifest",
@@ -24,11 +24,16 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const target = event.notification.data?.url || "/client";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       const open = clients.find((client) => "focus" in client);
-      if (open) return open.focus();
-      return self.clients.openWindow("/client/workout");
+      if (open) {
+        open.focus();
+        if ("navigate" in open) return open.navigate(target);
+        return open;
+      }
+      return self.clients.openWindow(target);
     }),
   );
 });

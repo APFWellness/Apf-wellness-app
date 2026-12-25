@@ -7,6 +7,7 @@ const CHANGE_EVENT = "apf-notifications-changed";
 
 export function notificationsPreferred() {
   if (typeof window === "undefined") return true;
+  // Notifications stay on unless the user explicitly chose Turn off notifications.
   return window.localStorage.getItem(STORAGE_KEY) !== "0";
 }
 
