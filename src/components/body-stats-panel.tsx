@@ -50,8 +50,7 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
   const [stats, setStats] = useState<Stat[]>([]);
   const [extras, setExtras] = useState<ExtraRow[]>([]);
   const [metric, setMetric] = useState("weight");
-  const [range, setRange] = useState<RangeKey>("1Y");
-  const [rangeReady, setRangeReady] = useState(false);
+  const [range, setRange] = useState<RangeKey>("3M");
   const [active, setActive] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -62,7 +61,6 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
   }
 
   useEffect(() => {
-    setRangeReady(false);
     void load().catch((err: Error) => setError(err.message));
   }, [clientId, clientView]);
 
@@ -82,31 +80,10 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
 
   const selected = options.find((option) => option.key === metric) ?? options[0];
   const allPoints = useMemo(() => pointsFor(stats, extras, selected.key), [stats, extras, selected.key]);
-
-  useEffect(() => {
-    if (rangeReady || allPoints.length === 0) return;
-    const yearPoints = filterRange(allPoints, "1Y");
-    setRange(yearPoints.length >= 2 ? "1Y" : "All");
-    setRangeReady(true);
-  }, [allPoints, rangeReady]);
-
   const visible = useMemo(() => filterRange(allPoints, range), [allPoints, range]);
   const latest = visible.at(-1) ?? null;
   const starting = visible[0] ?? null;
   const change = latest && starting ? latest.value - starting.value : null;
-  const currentMeasurements = useMemo(() => {
-    if (selected.key.startsWith("extra:")) {
-      const point = allPoints.at(-1);
-      return point ? [{ label: selected.label, value: `${formatValue(point.value, selected.unit)} · ${formatStudioDate(point.date)}` }] : [];
-    }
-    const latestRow = [...stats].reverse().find((row) => MEASURES.some(([key]) => row[key] !== null && row[key] !== undefined));
-    if (!latestRow) return [];
-    return MEASURES.flatMap(([key, label, unit]) => {
-      const value = latestRow[key];
-      if (value === null || value === undefined) return [];
-      return [{ label, value: `${formatValue(Number(value), unit)} · ${formatStudioDate(dateOnly(latestRow.logged_on))}` }];
-    });
-  }, [allPoints, selected.key, selected.label, selected.unit, stats]);
 
   return (
     <div className="space-y-4">
@@ -153,20 +130,7 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
           <Summary label="Change" value={formatChange(change, selected.unit)} />
         </div>
         <MeasurementChart points={visible} unit={selected.unit} active={active} onActive={setActive} />
-        <CollapsibleHistory title="Body Stat History" count={allPoints.length}>
-          {currentMeasurements.length > 0 ? (
-            <div className="rounded-2xl border border-[#e7e0d6] bg-white p-3">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Current measurements</p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {currentMeasurements.map((item) => (
-                  <div key={item.label} className="flex items-center justify-between rounded-2xl bg-cream px-3 py-2 text-sm">
-                    <span className="font-bold">{item.label}</span>
-                    <span>{item.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
+        <CollapsibleHistory title={`${selected.label} history`} count={allPoints.length}>
           {[...allPoints].reverse().map((point, index, rows) => {
             const previous = rows[index + 1];
             const delta = previous ? point.value - previous.value : null;
@@ -194,7 +158,6 @@ export function BodyStatsPanel({ clientId }: { clientId: string }) {
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
-            setRangeReady(false);
             void load();
           }}
         />

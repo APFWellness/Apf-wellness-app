@@ -25,7 +25,7 @@ export function CollapsibleHistory({
         <span>
           <span className="block text-xs font-bold uppercase tracking-[0.16em] text-muted">{title}</span>
           <span className="display text-2xl">
-            History · {entryLabel}
+            {title} ({entryLabel})
           </span>
         </span>
         <span className="flex items-center gap-2 text-sm font-bold">
