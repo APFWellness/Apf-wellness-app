@@ -671,7 +671,7 @@ function WorkoutPlayer({
       {groupedRuns(payload.exercises).map((run, runIndex) => {
         const setCountFor = (move: Move) =>
           Math.max(move.sets, extraSets[move.id] ?? 0, ...payload.logs.filter((log) => log.workout_exercise_id === move.id).map((log) => log.set_number), 0);
-        const renderSet = (move: Move, setNumber: number) => {
+        const renderSet = (move: Move, setNumber: number, heading?: string) => {
           const logged = payload.logs.find((log) => log.workout_exercise_id === move.id && log.set_number === setNumber);
           const prior = move.last_time?.sets.find((log) => log.set_number === setNumber);
           const key = `${move.id}-${setNumber}`;
@@ -682,7 +682,7 @@ function WorkoutPlayer({
           return (
             <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[6.5rem_9rem_1fr_1fr] sm:items-center">
               <span>
-                <span className="block font-bold">Set {setNumber}</span>
+                <span className="block font-bold">{heading ?? `Set ${setNumber}`}</span>
                 <span className="block text-xs font-bold text-muted">{prescribedSet(move, setNumber).reps}</span>
               </span>
               <span className="text-xs font-bold text-muted">Last {prior ? formatLastSet(prior) : "—"}</span>
@@ -808,6 +808,7 @@ function WorkoutPlayer({
 
         const roundCount = Math.max(...run.items.map(setCountFor), 0);
         const lastMove = run.items[run.items.length - 1];
+        const finisherGroup = run.items.every((move) => move.is_finisher);
         const roundRestFor = (round: number) => groupRestSeconds(run.tag, prescribedSet(lastMove, round).rest_seconds);
         return (
           <div key={runIndex} className="space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2">
@@ -816,34 +817,68 @@ function WorkoutPlayer({
               const setCount = setCountFor(move);
               const loggedCount = payload.logs.filter((log) => log.workout_exercise_id === move.id && (log.weight != null || log.reps != null)).length;
               return (
-                <div key={move.id} className="space-y-3">
-                  {exerciseHeader(move)}
-                  <section className="card space-y-3 p-4">
-                    <p className="text-sm text-muted">{loggedCount}/{setCount} sets saved</p>
-                    <SetColumnHeaders />
-                    {Array.from({ length: setCount }, (_, i) => i + 1).map((setNumber) => (
-                      <div key={setNumber}>{renderSet(move, setNumber)}</div>
-                    ))}
-                    <button
-                      className="btn btn-ghost w-full"
-                      type="button"
-                      onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCount + 1 }))}
-                    >
-                      + Add Set
-                    </button>
-                  </section>
-                </div>
+                <section key={move.id} className="card space-y-2 p-3">
+                  <div className="flex items-start gap-3">
+                    <ExerciseDemo
+                      layout="thumb"
+                      name={move.exercise_name}
+                      videoUrl={move.video_url}
+                      mediaId={move.media_id}
+                      trainer={trainerPreview}
+                      cues={move.cues}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="display text-2xl">{move.exercise_name}</h2>
+                        {canSubstitute ? <SubstituteButton onClick={() => setSubstituteMove(move)} /> : null}
+                      </div>
+                      {move.substituted_from_exercise_name ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="chip bg-cream">Substituted for {move.substituted_from_exercise_name}</span>
+                          {move.substitution_scope === "program" ? <span className="chip bg-white">Rest of program</span> : null}
+                          {canSubstitute ? (
+                            <button className="btn btn-ghost" type="button" onClick={() => void revert(move)}>
+                              Revert
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      <p className="text-sm font-bold">
+                        {move.last_time ? formatLastTimeSummary(move.last_time) : "Last time: no previous log for this exercise."}
+                      </p>
+                      <p className="text-xs text-muted">{loggedCount}/{setCount} sets saved</p>
+                    </div>
+                  </div>
+                  <button
+                    className="btn btn-ghost w-full"
+                    type="button"
+                    onClick={() => setExtraSets((current) => ({ ...current, [move.id]: setCount + 1 }))}
+                  >
+                    + Add Set
+                  </button>
+                </section>
               );
             })}
             {Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => (
-              <div key={round}>
-                {restButton(
-                  lastMove,
-                  `After round ${round}`,
-                  roundRestFor(round),
-                  lastMove.rest_label || (roundRestFor(round) ? `${roundRestFor(round)} sec` : undefined),
-                )}
-              </div>
+              <section key={round} className="card space-y-3 p-3">
+                <p className="text-sm font-bold">Set {round}</p>
+                <SetColumnHeaders />
+                {run.items
+                  .filter((move) => setCountFor(move) >= round)
+                  .map((move) => (
+                    <div key={move.id} className="space-y-1">
+                      {renderSet(move, round, move.exercise_name)}
+                    </div>
+                  ))}
+                {finisherGroup
+                  ? null
+                  : restButton(
+                      lastMove,
+                      `After set ${round}`,
+                      roundRestFor(round),
+                      lastMove.rest_label || (roundRestFor(round) ? `${roundRestFor(round)} sec` : undefined),
+                    )}
+              </section>
             ))}
           </div>
         );
