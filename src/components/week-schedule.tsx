@@ -6,6 +6,12 @@ import { api } from "@/lib/api";
 import { addDays, formatStudioDate, startOfWeek, studioToday } from "@/lib/dates";
 import { CheckInFormModal } from "@/components/check-in-form";
 import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
+import {
+  WorkoutCalendarLegend,
+  WorkoutStatusBadge,
+  workoutCalendarClass,
+  workoutCalendarTone,
+} from "@/components/workout-calendar-status";
 
 type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string };
 type CardioItem = {
@@ -71,6 +77,7 @@ export function WeekSchedule({
           <button className="btn btn-ghost" type="button" onClick={() => setStart(addDays(start, 7))}>Next week</button>
         </div>
       </div>
+      <WorkoutCalendarLegend />
       <div className="grid gap-2 md:grid-cols-7">
         {days.map((day, index) => (
           <div
@@ -87,10 +94,12 @@ export function WeekSchedule({
             <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">{WEEKDAYS[index]}</p>
             <p className="text-xs text-muted">{formatStudioDate(day.date)}</p>
             <div className="mt-2 space-y-2">
-              {day.workouts.map((workout) => (
+              {day.workouts.map((workout) => {
+                const tone = workoutCalendarTone(workout.status, day.date, studioToday());
+                return (
                 <div
                   key={`${day.date}-${workout.id}`}
-                  className="rounded-xl bg-white p-2"
+                  className={`rounded-xl border p-2 ${workoutCalendarClass(tone)}`}
                   draggable
                   onDragStart={(event) => {
                     event.dataTransfer.setData("text/workout-id", workout.id);
@@ -108,7 +117,9 @@ export function WeekSchedule({
                     {workout.name}
                     {workout.status === "completed" ? " · Edit" : ""}
                   </Link>
-                  {workout.status === "completed" && <p className="text-xs font-bold text-[#2f6f4e]">Done</p>}
+                  <div className="mt-1">
+                    <WorkoutStatusBadge tone={tone} />
+                  </div>
                   <button
                     className="mt-1 text-xs font-bold text-muted"
                     type="button"
@@ -120,7 +131,8 @@ export function WeekSchedule({
                     Move / Reschedule
                   </button>
                 </div>
-              ))}
+                );
+              })}
               {(day.cardio ?? []).map((item) => (
                 <div key={item.id} className="rounded-xl bg-[#e7f1ea] p-2">
                   <p className="text-sm font-bold">{item.activity}</p>

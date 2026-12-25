@@ -9,6 +9,12 @@ import { checkInRepeatLabel, type CheckInSeries } from "@/lib/check-ins";
 import { CheckInSeriesDialog } from "@/components/check-in-series-dialog";
 import { CheckInFormModal, type CheckInSubmission } from "@/components/check-in-form";
 import type { CheckInTask } from "@/components/check-in-task";
+import {
+  WorkoutCalendarLegend,
+  WorkoutStatusBadge,
+  workoutCalendarClass,
+  workoutCalendarTone,
+} from "@/components/workout-calendar-status";
 
 type WorkoutItem = { id: string; name: string; status?: string; moved_from?: string };
 type CardioItem = {
@@ -179,6 +185,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
           <button className="btn btn-blush" type="button" onClick={() => setHabitOpen(true)}>Add Habit</button>
           <button className="btn btn-ghost" type="button" onClick={() => { setEditingSeries(null); setCheckInOpen(true); }}>Add Check-In</button>
         </div>
+        <WorkoutCalendarLegend />
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase tracking-[0.12em] text-muted">
           {WEEKDAYS.map((label) => (
             <p key={label}>{label}</p>
@@ -218,10 +225,12 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                   <button className="text-xs font-bold" type="button" aria-label={`Add on ${date}`} onClick={() => setCardioOpen(date)}>+</button>
                 </div>
                 <div className="mt-1 space-y-1">
-                  {(day?.workouts ?? []).map((workout) => (
+                  {(day?.workouts ?? []).map((workout) => {
+                    const tone = workoutCalendarTone(workout.status, date, today);
+                    return (
                     <button
                       key={`${date}-${workout.id}`}
-                      className="block w-full rounded-xl bg-white px-2 py-1 text-left text-[11px] font-bold"
+                      className={`block w-full rounded-xl border px-2 py-1 text-left text-[11px] font-bold ${workoutCalendarClass(tone)}`}
                       type="button"
                       draggable
                       onDragStart={(event) => {
@@ -234,10 +243,20 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                         setMoveDate(date);
                       }}
                     >
-                      {workout.name}
-                      {workout.status === "completed" ? " · Done" : workout.status === "in_progress" ? " · In progress" : ""}
+                      <span className="flex items-center gap-1">
+                        {tone === "completed" ? (
+                          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M2.2 6.2 4.7 8.6 9.8 3.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        ) : null}
+                        {workout.name}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.08em]">
+                        {tone === "completed" ? "Completed" : tone === "missed" ? "Not done" : workout.status === "in_progress" ? "In progress" : "Scheduled"}
+                      </span>
                     </button>
-                  ))}
+                    );
+                  })}
                   {(day?.cardio ?? []).map((item) => (
                     <button
                       key={item.id}
@@ -288,6 +307,9 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
         <section className="card space-y-3 p-4">
           <h3 className="display text-2xl">{selected.kind === "workout" ? selected.item.name : selected.item.activity}</h3>
           <p className="text-sm text-muted">{formatStudioDate(selected.date, "long")}</p>
+          {selected.kind === "workout" ? (
+            <WorkoutStatusBadge tone={workoutCalendarTone(selected.item.status, selected.date, today)} />
+          ) : null}
           <label className="grid gap-1 text-sm font-bold">
             Move to
             <input className="field" type="date" value={moveDate} onChange={(e) => setMoveDate(e.target.value)} />

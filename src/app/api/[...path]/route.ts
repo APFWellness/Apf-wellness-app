@@ -1866,13 +1866,24 @@ async function scheduledWorkoutsForDate(clientId: string, date: string) {
   const skipped = new Set(skips.map((row) => row.workout_id));
   const visible = result.filter((workout) => !skipped.has(String(workout.id)));
   for (const workout of visible) {
-    const session = await sqlOne<{ status: string }>(
+    const completed = await sqlOne<{ id: string }>(
+      `select id from workout_sessions
+       where client_id = $1 and workout_id = $2 and status = 'completed'
+         and (coalesce(completed_at, started_at) at time zone 'America/Los_Angeles')::date = $3::date
+       limit 1`,
+      [clientId, workout.id, date],
+    );
+    if (completed) {
+      workout.status = "completed";
+      continue;
+    }
+    const open = await sqlOne<{ status: string }>(
       `select status from workout_sessions
-       where client_id = $1 and workout_id = $2
+       where client_id = $1 and workout_id = $2 and status = 'in_progress'
        order by started_at desc limit 1`,
       [clientId, workout.id],
     );
-    workout.status = session?.status ?? "";
+    workout.status = open?.status ?? "";
   }
   return visible;
 }
