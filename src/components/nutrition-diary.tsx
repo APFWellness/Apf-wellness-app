@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { ClientMacroPanel, CoachMacroControls } from "@/components/macro-controls";
 import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
-import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
+import { MacroWeekEditor } from "@/components/macro-week-editor";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import { ApfFoodListButton } from "@/components/apf-food-list";
 import { VoiceFoodLogButton } from "@/components/voice-food-log";
@@ -461,7 +461,6 @@ export function NutritionDiary({
           day={data.day}
           note={data.day_note}
           standing={data.client.nutrition_notes}
-          trainingWeekdays={data.training_weekdays ?? [1, 2, 4, 5]}
           onSaved={() => load(data.day)}
         />
       )}
@@ -515,147 +514,32 @@ export function CoachNutritionTools({
   day,
   note,
   standing,
-  trainingWeekdays,
   onSaved,
 }: {
   clientId: string;
   day: string;
   note: string;
   standing: string;
-  trainingWeekdays: number[];
   onSaved: () => void;
 }) {
-  const [days, setDays] = useState<DayTarget[]>([]);
   const [dayNote, setDayNote] = useState(note);
   const [standingNote, setStandingNote] = useState(standing);
-  const [fromDay, setFromDay] = useState(1);
-  const [trainingDays, setTrainingDays] = useState(trainingWeekdays);
-  const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
-  const [goalMessage, setGoalMessage] = useState("");
-  const [changeNote, setChangeNote] = useState("");
-
-  function applyPreset(trainingDays: number[]) {
-    const monday = days.find((row) => row.weekday === 1);
-    void api<DayTarget[]>("/api/day-targets/preset", {
-      method: "POST",
-      body: JSON.stringify({
-        client_id: clientId,
-        training_days: trainingDays,
-        training: monday ?? { calorie_target: 1800, protein_target: 130, carb_target: 160, fat_target: 55 },
-        rest: {
-          calorie_target: Math.max((monday?.calorie_target ?? 1800) - 200, 1200),
-          protein_target: monday?.protein_target ?? 130,
-          carb_target: Math.max((monday?.carb_target ?? 160) - 40, 60),
-          fat_target: monday?.fat_target ?? 55,
-        },
-      }),
-    }).then((rows) => {
-      setDays(rows);
-      onSaved();
-    });
-  }
 
   useEffect(() => {
     setDayNote(note);
     setStandingNote(standing);
-    void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
     if (!note && !standing) {
       void api<DiaryPayload>(`/api/nutrition?clientId=${clientId}&date=${day}`).then((payload) => {
         setDayNote(payload.day_note);
         setStandingNote(payload.client.nutrition_notes);
-        if (payload.training_weekdays?.length) setTrainingDays(payload.training_weekdays);
       });
     }
   }, [clientId, note, standing, day]);
 
-  function updateDay(weekday: number, patch: Partial<DayTarget>) {
-    setDays((current) => current.map((row) => (row.weekday === weekday ? { ...row, ...patch } : row)));
-  }
-
   return (
     <div className="space-y-4">
       <section className="card space-y-3 p-4">
-        <h2 className="display text-2xl">Mon–Sun targets</h2>
-        <p className="text-sm text-muted">Set training, rest, or custom calories and macros for each day.</p>
-        <div className="flex flex-wrap gap-2">
-          <select className="field max-w-40" value={fromDay} onChange={(e) => setFromDay(Number(e.target.value))}>
-            {WEEKDAYS.map((label, i) => (
-              <option key={label} value={i + 1}>{label}</option>
-            ))}
-          </select>
-          <button
-            className="btn btn-ghost"
-            onClick={() =>
-              void api<DayTarget[]>("/api/day-targets/copy", {
-                method: "POST",
-                body: JSON.stringify({ client_id: clientId, from_weekday: fromDay }),
-              }).then((rows) => {
-                setDays(rows);
-                onSaved();
-              })
-            }
-          >
-            Copy to all days
-          </button>
-          <button className="btn btn-blush" onClick={() => applyPreset(trainingDays)}>
-            Training / Rest helper
-          </button>
-          <button className="btn btn-ghost" onClick={() => applyPreset([1, 2, 4, 5])}>
-            4-day split
-          </button>
-          <button className="btn btn-ghost" onClick={() => applyPreset([1, 2, 3, 4, 5])}>
-            5-day split
-          </button>
-        </div>
-        <p className="text-xs text-muted">
-          Helper uses Monday as the training template, then sets rest days 200 kcal and 40g carbs lower.
-          Program days: {trainingDays.map((weekday) => WEEKDAYS[weekday - 1].slice(0, 3)).join(", ")}.
-        </p>
-        <MacroGoalModeToggle mode={goalMode} onChange={setGoalMode} />
-        <div className="space-y-3">
-          {days.map((row) => (
-            <div key={row.weekday} className="rounded-2xl bg-cream p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="font-bold">{WEEKDAYS[row.weekday - 1]}</p>
-                <select className="field max-w-40" value={row.day_type} onChange={(e) => updateDay(row.weekday, { day_type: e.target.value })}>
-                  <option>Training Day</option>
-                  <option>Rest Day</option>
-                  <option>Custom</option>
-                </select>
-              </div>
-              <MacroGoalFields mode={goalMode} values={row} onChange={(patch) => updateDay(row.weekday, patch)} />
-            </div>
-          ))}
-        </div>
-        <label className="grid gap-1 text-sm font-bold">
-          Change note
-          <textarea
-            className="field min-h-20"
-            value={changeNote}
-            onChange={(e) => setChangeNote(e.target.value)}
-            placeholder="Why are we adjusting macros? e.g. +15g carbs for strength build"
-          />
-        </label>
-        <button
-          className="btn btn-primary"
-          onClick={() => {
-            setGoalMessage("");
-            if (!macroDaysReady(days, goalMode)) {
-              setGoalMessage("Balance each day to 100% before saving.");
-              return;
-            }
-            void api("/api/day-targets", {
-              method: "POST",
-              body: JSON.stringify({ client_id: clientId, days, note: changeNote }),
-            }).then(() => {
-              setChangeNote("");
-              onSaved();
-            });
-          }}
-        >
-          Save weekly targets
-        </button>
-        {goalMessage && <p className="text-sm text-[#9a5b12]">{goalMessage}</p>}
+        <MacroWeekEditor clientId={clientId} saveLabel="Save macros" onSaved={onSaved} />
       </section>
       <section className="card space-y-3 p-4">
         <h2 className="display text-2xl">Nutrition notes</h2>

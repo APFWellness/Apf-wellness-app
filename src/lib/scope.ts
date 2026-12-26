@@ -280,7 +280,8 @@ async function cloneProductionToPreview(): Promise<void> {
          emergency_contact_name = $7,
          emergency_contact_phone = $8,
          fitness_goals = $9,
-         health_notes = $10
+         health_notes = $10,
+         default_macros_json = $11::jsonb
        where id = $1`,
       [
         next,
@@ -293,6 +294,7 @@ async function cloneProductionToPreview(): Promise<void> {
         row.emergency_contact_phone ?? "",
         row.fitness_goals ?? "",
         row.health_notes ?? "",
+        row.default_macros_json ? JSON.stringify(row.default_macros_json) : null,
       ],
     );
   }

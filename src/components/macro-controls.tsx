@@ -2,25 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { MacroGoalFields, MacroGoalModeToggle, macroDaysReady, type MacroGoalMode } from "@/components/macro-goal-fields";
-
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-type DayTarget = {
-  weekday: number;
-  day_type: string;
-  calorie_target: number;
-  protein_target: number;
-  carb_target: number;
-  fat_target: number;
-  fiber_target?: number;
-};
+import { MacroWeekEditor, type MacroDayTarget } from "@/components/macro-week-editor";
 
 type MacroRequest = {
   id: string;
   request_type: "permission" | "targets";
   requested_note: string;
-  requested_targets_json: { days?: DayTarget[] } | null;
+  requested_targets_json: { days?: MacroDayTarget[] } | null;
   status: string;
 };
 
@@ -36,42 +24,12 @@ export function ClientMacroPanel({
   onSaved: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [days, setDays] = useState<DayTarget[]>([]);
+  const [days, setDays] = useState<MacroDayTarget[]>([]);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
-  const [goalMode, setGoalMode] = useState<MacroGoalMode>("grams");
-  const [changeNote, setChangeNote] = useState("");
-
-  useEffect(() => {
-    void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
-  }, [clientId]);
-
-  function updateDay(weekday: number, patch: Partial<DayTarget>) {
-    setDays((current) => current.map((row) => (row.weekday === weekday ? { ...row, ...patch } : row)));
-  }
-
-  async function save() {
-    setMessage("");
-    if (!macroDaysReady(days, goalMode)) {
-      setMessage("Balance each day to 100% before saving.");
-      return;
-    }
-    try {
-      await api("/api/day-targets", { method: "POST", body: JSON.stringify({ client_id: clientId, days, note: changeNote }) });
-      setChangeNote("");
-      setMessage("Macros saved.");
-      onSaved();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save macros");
-    }
-  }
 
   async function requestChange(requestType: "permission" | "targets") {
     setMessage("");
-    if (requestType === "targets" && !macroDaysReady(days, goalMode)) {
-      setMessage("Balance each day to 100% before sending.");
-      return;
-    }
     try {
       await api("/api/macro-requests", {
         method: "POST",
@@ -102,25 +60,11 @@ export function ClientMacroPanel({
       </button>
       {open && (
         <div className="space-y-3">
-          <MacroGoalModeToggle mode={goalMode} onChange={setGoalMode} />
-          {days.map((row) => (
-            <div key={row.weekday} className="rounded-2xl bg-cream p-3">
-              <p className="mb-2 font-bold">{WEEKDAYS[row.weekday - 1]}</p>
-              <MacroGoalFields mode={goalMode} values={row} onChange={(patch) => updateDay(row.weekday, patch)} />
-            </div>
-          ))}
           {canEdit ? (
-            <>
-              <textarea
-                className="field min-h-20"
-                placeholder="Optional note about this macro change"
-                value={changeNote}
-                onChange={(e) => setChangeNote(e.target.value)}
-              />
-              <button className="btn btn-primary w-full" type="button" onClick={() => void save()}>Save my macros</button>
-            </>
+            <MacroWeekEditor clientId={clientId} saveLabel="Save my macros" onSaved={onSaved} />
           ) : (
             <>
+              <MacroWeekEditor clientId={clientId} saveLabel="Save my macros" canSave={false} onSaved={onSaved} onDaysChange={setDays} />
               <textarea className="field min-h-20" placeholder="Note for your trainer" value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn btn-primary w-full" type="button" disabled={Boolean(pending)} onClick={() => void requestChange("targets")}>
                 Send proposed macros

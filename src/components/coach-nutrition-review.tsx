@@ -101,7 +101,6 @@ export function CoachNutritionReview({ clientId }: { clientId: string }) {
             day={selectedDay}
             note=""
             standing=""
-            trainingWeekdays={[1, 2, 4, 5]}
             onSaved={() => {
               setHistoryKey((value) => value + 1);
               void loadTrends(range, selectedDay);

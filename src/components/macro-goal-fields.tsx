@@ -57,10 +57,12 @@ export function MacroGoalFields({
   mode,
   values,
   onChange,
+  labelPrefix = "",
 }: {
   mode: MacroGoalMode;
   values: MacroGoalValues;
   onChange: (patch: Partial<MacroGoalValues>) => void;
+  labelPrefix?: string;
 }) {
   const [percents, setPercents] = useState({
     protein: percentFromGrams(values.protein_target, values.calorie_target, 4),
@@ -106,12 +108,12 @@ export function MacroGoalFields({
   return (
     <div className="space-y-2">
       <label className="text-xs font-bold text-muted">
-        Calories
-        <input className="field mt-1" type="number" value={values.calorie_target} onChange={(e) => setCalories(Number(e.target.value))} />
+        {labelPrefix}Calories
+        <input className="field mt-1" type="number" aria-label={`${labelPrefix}Calories`} value={values.calorie_target} onChange={(e) => setCalories(Number(e.target.value))} />
       </label>
       <div className="grid gap-2 sm:grid-cols-3">
         <MacroField
-          label="Protein"
+          label={`${labelPrefix}Protein`}
           mode={mode}
           grams={values.protein_target}
           percent={mode === "percent" ? percents.protein : percentFromGrams(values.protein_target, values.calorie_target, 4)}
@@ -119,7 +121,7 @@ export function MacroGoalFields({
           onPercent={(percent) => setPercent("protein", percent)}
         />
         <MacroField
-          label="Carbs"
+          label={`${labelPrefix}Carbs`}
           mode={mode}
           grams={values.carb_target}
           percent={mode === "percent" ? percents.carbs : percentFromGrams(values.carb_target, values.calorie_target, 4)}
@@ -127,7 +129,7 @@ export function MacroGoalFields({
           onPercent={(percent) => setPercent("carbs", percent)}
         />
         <MacroField
-          label="Fat"
+          label={`${labelPrefix}Fat`}
           mode={mode}
           grams={values.fat_target}
           percent={mode === "percent" ? percents.fat : percentFromGrams(values.fat_target, values.calorie_target, 9)}
@@ -136,8 +138,8 @@ export function MacroGoalFields({
         />
       </div>
       <label className="text-xs font-bold text-muted">
-        Fiber
-        <input className="field mt-1" type="number" value={values.fiber_target ?? 25} onChange={(e) => onChange({ fiber_target: Number(e.target.value) })} />
+        {labelPrefix}Fiber
+        <input className="field mt-1" type="number" aria-label={`${labelPrefix}Fiber`} value={values.fiber_target ?? 25} onChange={(e) => onChange({ fiber_target: Number(e.target.value) })} />
       </label>
       {mode === "percent" && (
         <p className={`text-sm font-bold ${balanced ? "text-[#2f6f4e]" : "text-[#9a5b12]"}`}>
@@ -169,6 +171,7 @@ function MacroField({
       <input
         className="field mt-1"
         type="number"
+        aria-label={`${label} ${mode === "percent" ? "percent" : "grams"}`}
         value={mode === "percent" ? percent : grams}
         onChange={(e) => (mode === "percent" ? onPercent(Number(e.target.value)) : onGrams(Number(e.target.value)))}
       />
