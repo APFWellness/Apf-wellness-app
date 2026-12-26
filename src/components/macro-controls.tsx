@@ -2,24 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-type DayTarget = {
-  weekday: number;
-  day_type: string;
-  calorie_target: number;
-  protein_target: number;
-  carb_target: number;
-  fat_target: number;
-  fiber_target?: number;
-};
+import { MacroWeekEditor, type MacroDayTarget } from "@/components/macro-week-editor";
 
 type MacroRequest = {
   id: string;
   request_type: "permission" | "targets";
   requested_note: string;
-  requested_targets_json: { days?: DayTarget[] } | null;
+  requested_targets_json: { days?: MacroDayTarget[] } | null;
   status: string;
 };
 
@@ -35,28 +24,9 @@ export function ClientMacroPanel({
   onSaved: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [days, setDays] = useState<DayTarget[]>([]);
+  const [days, setDays] = useState<MacroDayTarget[]>([]);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    void api<DayTarget[]>(`/api/day-targets?clientId=${clientId}`).then(setDays);
-  }, [clientId]);
-
-  function updateDay(weekday: number, patch: Partial<DayTarget>) {
-    setDays((current) => current.map((row) => (row.weekday === weekday ? { ...row, ...patch } : row)));
-  }
-
-  async function save() {
-    setMessage("");
-    try {
-      await api("/api/day-targets", { method: "POST", body: JSON.stringify({ client_id: clientId, days }) });
-      setMessage("Macros saved.");
-      onSaved();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save macros");
-    }
-  }
 
   async function requestChange(requestType: "permission" | "targets") {
     setMessage("");
@@ -79,39 +49,28 @@ export function ClientMacroPanel({
   return (
     <section className="card space-y-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="display text-2xl">{canEdit ? "Edit My Macros" : "Request Macro Adjustment"}</h2>
+        <h2 className="display text-2xl">{canEdit ? "Edit My Macros" : "Request to take control of my macros"}</h2>
         {pending && <span className="chip bg-[#f8ecd9] text-[#9a5b12]">Pending trainer approval</span>}
       </div>
       {!canEdit && !pending && (
-        <p className="text-sm text-muted">Your trainer sets these targets. You can ask to adjust them.</p>
+        <p className="text-sm text-muted">Your trainer sets these targets. You can request to take control of your macros.</p>
       )}
       <button className="btn btn-ghost w-full" type="button" onClick={() => setOpen((value) => !value)}>
-        {open ? "Hide macros" : canEdit ? "Edit My Macros" : "Request Macro Adjustment"}
+        {open ? "Hide macros" : canEdit ? "Edit My Macros" : "Request to take control of my macros"}
       </button>
       {open && (
         <div className="space-y-3">
-          {days.map((row) => (
-            <div key={row.weekday} className="rounded-2xl bg-cream p-3">
-              <p className="mb-2 font-bold">{WEEKDAYS[row.weekday - 1]}</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <input className="field" type="number" value={row.calorie_target} onChange={(e) => updateDay(row.weekday, { calorie_target: Number(e.target.value) })} aria-label="Calories" />
-                <input className="field" type="number" value={row.protein_target} onChange={(e) => updateDay(row.weekday, { protein_target: Number(e.target.value) })} aria-label="Protein" />
-                <input className="field" type="number" value={row.carb_target} onChange={(e) => updateDay(row.weekday, { carb_target: Number(e.target.value) })} aria-label="Carbs" />
-                <input className="field" type="number" value={row.fat_target} onChange={(e) => updateDay(row.weekday, { fat_target: Number(e.target.value) })} aria-label="Fat" />
-                <input className="field" type="number" value={row.fiber_target ?? 25} onChange={(e) => updateDay(row.weekday, { fiber_target: Number(e.target.value) })} aria-label="Fiber" />
-              </div>
-            </div>
-          ))}
           {canEdit ? (
-            <button className="btn btn-primary w-full" type="button" onClick={() => void save()}>Save my macros</button>
+            <MacroWeekEditor clientId={clientId} saveLabel="Save my macros" onSaved={onSaved} />
           ) : (
             <>
+              <MacroWeekEditor clientId={clientId} saveLabel="Save my macros" canSave={false} onSaved={onSaved} onDaysChange={setDays} />
               <textarea className="field min-h-20" placeholder="Note for your trainer" value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn btn-primary w-full" type="button" disabled={Boolean(pending)} onClick={() => void requestChange("targets")}>
                 Send proposed macros
               </button>
               <button className="btn btn-ghost w-full" type="button" disabled={Boolean(pending)} onClick={() => void requestChange("permission")}>
-                Ask to edit my own macros
+                Request to take control of my macros
               </button>
             </>
           )}

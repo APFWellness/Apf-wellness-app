@@ -94,7 +94,8 @@ export async function clientFromRequest(request: Request, scope: string): Promis
     `select a.id, a.client_id, a.name, coalesce(a.email, '') as email, a.scope
      from client_sessions s
      join client_accounts a on a.id = s.client_account_id
-     where s.token_hash = $1 and s.expires_at > now() and a.scope = $2`,
+     join clients c on c.id = a.client_id
+     where s.token_hash = $1 and s.expires_at > now() and a.scope = $2 and c.status = 'active'`,
     [hashToken(token), scope],
   );
 }

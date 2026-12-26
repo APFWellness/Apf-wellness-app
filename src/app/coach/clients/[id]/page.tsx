@@ -3,12 +3,17 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { NutritionDiary } from "@/components/nutrition-diary";
+import { CoachNutritionReview } from "@/components/coach-nutrition-review";
 import { BodyStatsPanel } from "@/components/body-stats-panel";
 import { PhotoCompare, type ProgressPhoto } from "@/components/photo-compare";
 import { PhotoGallery } from "@/components/photo-gallery";
+import { MonthCalendar } from "@/components/month-calendar";
 import { WeekSchedule } from "@/components/week-schedule";
 import { CoachMacroControls } from "@/components/macro-controls";
+import { ClientProfileForm } from "@/components/client-profile";
+import { CheckInHistory } from "@/components/check-in-history";
+import { ClientAccessCard } from "@/components/client-access-card";
+import { TrainerMeasurementsPanel } from "@/components/trainer-measurements-panel";
 import { api } from "@/lib/api";
 
 type ClientDetail = {
@@ -17,10 +22,13 @@ type ClientDetail = {
     name: string;
     email: string;
     coach_name: string;
+    assigned_trainer_id?: string | null;
+    assigned_trainer_name?: string | null;
     program_name: string | null;
     program_id: string | null;
     phase_name: string | null;
     notes: string;
+    status?: string;
     current_week: number;
     calorie_target: number;
     protein_target: number;
@@ -30,7 +38,16 @@ type ClientDetail = {
     body_fat_goal: string;
     water_target_oz: number;
   };
-  sessions: { id: string; workout_name: string; status: string; started_at: string; week_number: number }[];
+  sessions: {
+    id: string;
+    workout_id: string;
+    workout_name: string;
+    status: string;
+    started_at: string;
+    week_number: number;
+    notes?: string;
+    substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
+  }[];
 };
 
 export default function CoachClientPage() {
@@ -45,12 +62,16 @@ export default function CoachClientPage() {
   const [masterId, setMasterId] = useState("");
   const [programMessage, setProgramMessage] = useState("");
   const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
+  const [trainers, setTrainers] = useState<{ id: string; name: string }[]>([]);
+  const [assignedTrainer, setAssignedTrainer] = useState("");
+  const [assignMessage, setAssignMessage] = useState("");
 
   async function loadClient() {
     const data = await api<ClientDetail>(`/api/clients/${params.id}`);
     setDetail(data);
     setNotes(data.client.notes);
     setLoginEmail(data.client.email ?? "");
+    setAssignedTrainer(data.client.assigned_trainer_id ?? "");
   }
 
   useEffect(() => {
@@ -60,6 +81,7 @@ export default function CoachClientPage() {
       setMasterId((current) => current || rows[0]?.id || "");
     });
     void api<ProgressPhoto[]>(`/api/photos?clientId=${params.id}`).then(setPhotos);
+    void api<{ id: string; name: string }[]>("/api/trainers").then(setTrainers).catch(() => setTrainers([]));
   }, [params.id]);
 
   if (!detail) return <p>Loading client…</p>;
@@ -68,7 +90,38 @@ export default function CoachClientPage() {
     <div className="space-y-4">
       <Link href="/coach" className="tap inline-flex items-center text-sm font-bold text-muted">Back to roster</Link>
       <h1 className="display text-4xl">{detail.client.name}</h1>
-      <p className="text-muted">{detail.client.coach_name ?? "No trainer assigned"} · {detail.client.program_name ?? "No program"}{detail.client.phase_name ? ` · ${detail.client.phase_name}` : ""} · Week {detail.client.current_week}</p>
+      <p className="text-muted">{detail.client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {detail.client.program_name ?? "No program"}{detail.client.phase_name ? ` · ${detail.client.phase_name}` : ""} · Week {detail.client.current_week}</p>
+      <section className="card space-y-3 p-4">
+        <label className="text-sm font-bold" htmlFor="assigned-trainer">Assigned Trainer</label>
+        <select
+          id="assigned-trainer"
+          className="field"
+          value={assignedTrainer}
+          onChange={(event) => setAssignedTrainer(event.target.value)}
+        >
+          <option value="">Unassigned (All Trainers)</option>
+          {trainers.map((trainer) => (
+            <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
+          ))}
+        </select>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setAssignMessage("");
+            void api(`/api/clients/${params.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ assigned_trainer_id: assignedTrainer }),
+            })
+              .then(() => loadClient())
+              .then(() => setAssignMessage("Assigned trainer saved."))
+              .catch((err: Error) => setAssignMessage(err.message));
+          }}
+        >
+          Save assigned trainer
+        </button>
+        {assignMessage && <p className="text-sm text-muted">{assignMessage}</p>}
+      </section>
       <p className="text-sm">{detail.client.calorie_target} cal · {detail.client.protein_target}g P / {detail.client.carb_target}g C / {detail.client.fat_target}g F{detail.client.water_target_oz ? ` · ${detail.client.water_target_oz} oz water` : ""}{detail.client.steps_goal ? ` · ${detail.client.steps_goal.toLocaleString()} steps` : ""}{detail.client.body_fat_goal ? ` · ${detail.client.body_fat_goal}` : ""}</p>
       <section className="card space-y-3 p-4">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Program</p>
@@ -127,9 +180,9 @@ export default function CoachClientPage() {
         {emailMessage && <p className="text-sm text-muted">{emailMessage}</p>}
       </form>
       <div className="flex gap-2 overflow-x-auto">
-        {["workouts", "food", "stats", "progress"].map((item) => (
+        {["profile", "workouts", "calendar", "checkins", "food", "stats", "trainer-measurements", "progress"].map((item) => (
           <Link key={item} href={`/coach/clients/${params.id}?tab=${item}`} className={`btn ${tab === item ? "btn-primary" : "btn-ghost"}`}>
-            {item === "workouts" ? "Workouts" : item === "food" ? "Food diary" : item === "stats" ? "Body stats" : "Progress"}
+            {item === "profile" ? "Profile" : item === "workouts" ? "Workouts" : item === "calendar" ? "Calendar" : item === "checkins" ? "Check-Ins" : item === "food" ? "Nutrition" : item === "stats" ? "Body stats" : item === "trainer-measurements" ? "Trainer Measurements" : "Progress"}
           </Link>
         ))}
         <Link href={`/coach/messages?client=${params.id}`} className="btn btn-ghost">Messages</Link>
@@ -147,27 +200,44 @@ export default function CoachClientPage() {
           <button className="btn btn-blush" type="submit">Save notes</button>
         </form>
       )}
-      {tab === "workouts" && <WeekSchedule clientId={params.id} />}
+      {tab === "profile" && <ClientProfileForm clientId={params.id} canAssignTrainer />}
+      {tab === "profile" && detail && (
+        <ClientAccessCard clientId={params.id} status={detail.client.status ?? "active"} onChanged={() => void loadClient()} />
+      )}
+      {tab === "workouts" && <WeekSchedule clientId={params.id} canManageCheckIns />}
+      {tab === "calendar" && <MonthCalendar clientId={params.id} />}
+      {tab === "checkins" && <CheckInHistory clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}
           {detail.sessions.map((session) => (
-            <div key={session.id} className="flex items-center justify-between p-4">
+            <Link
+              key={session.id}
+              className="flex items-center justify-between p-4"
+              href={`/client/workout?workoutId=${session.workout_id ?? ""}&sessionId=${session.id}&clientId=${params.id}`}
+            >
               <div>
                 <p className="font-bold">{session.workout_name}</p>
                 <p className="text-sm text-muted">Week {session.week_number} · {new Date(session.started_at).toLocaleString()}</p>
+                {session.notes ? <p className="text-sm">Note: {session.notes}</p> : null}
+                {(session.substitutions ?? []).map((swap) => (
+                  <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">
+                    {swap.substitute_exercise_name} (Substituted for {swap.original_exercise_name})
+                  </p>
+                ))}
               </div>
               <span className="chip bg-cream">{session.status === "in_progress" ? "In progress" : session.status === "completed" ? "Completed" : session.status}</span>
-            </div>
+            </Link>
           ))}
         </div>
       )}
-      {tab !== "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
-      {tab === "food" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
-      {tab === "food" && <NutritionDiary clientId={params.id} mode="coach" />}
+      {tab !== "food" && tab !== "calendar" && <CoachMacroControls clientId={params.id} onSaved={() => undefined} />}
+      {tab === "food" && <CoachNutritionReview clientId={params.id} />}
       {tab === "stats" && <BodyStatsPanel clientId={params.id} />}
+      {tab === "trainer-measurements" && <TrainerMeasurementsPanel clientId={params.id} />}
       {tab === "progress" && (
         <div className="space-y-4">
+          <BodyStatsPanel clientId={params.id} />
           <PhotoCompare photos={photos} />
           <PhotoGallery photos={photos} />
         </div>

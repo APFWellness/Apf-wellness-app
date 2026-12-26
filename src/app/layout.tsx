@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Fraunces, Nunito_Sans } from "next/font/google";
+import { Cormorant_Garamond, Fraunces, Noto_Serif_Display, Nunito_Sans } from "next/font/google";
 import { Chrome } from "@/components/chrome";
 import { PwaRegister } from "@/components/pwa";
+import { RestSessionProvider } from "@/components/rest-session";
 import { SessionProvider } from "@/components/session";
 import "./globals.css";
 
@@ -21,6 +22,12 @@ const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
 });
 
+const notoSerif = Noto_Serif_Display({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-noto-serif",
+});
+
 export const metadata: Metadata = {
   title: "APF Wellness",
   description: "Coaching and workout app for APF Wellness, a women's strength and wellness studio in Spokane Valley.",
@@ -32,8 +39,11 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: "/icon-192.png",
-    apple: "/icon-192.png",
+    icon: [
+      { url: "/icons/apf-elite-logo-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/apf-elite-logo-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apf-elite-logo-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -47,10 +57,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${fraunces.variable} ${nunito.variable} ${cormorant.variable} antialiased`}>
+      <body className={`${fraunces.variable} ${nunito.variable} ${cormorant.variable} ${notoSerif.variable} antialiased`}>
         <SessionProvider>
-          <PwaRegister />
-          <Chrome>{children}</Chrome>
+          <RestSessionProvider>
+            <PwaRegister />
+            <Chrome>{children}</Chrome>
+          </RestSessionProvider>
         </SessionProvider>
       </body>
     </html>

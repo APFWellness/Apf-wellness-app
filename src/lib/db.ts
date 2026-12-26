@@ -101,8 +101,20 @@ async function migratePostgres(): Promise<void> {
   const pool = (cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 }));
   const client = await pool.connect();
   try {
-    await client.query("set lock_timeout = '60s'");
-    await client.query("select pg_advisory_lock(7272741)");
+    await client.query("set lock_timeout = '15s'");
+    const deadline = Date.now() + 180000;
+    let locked = false;
+    while (!locked && Date.now() < deadline) {
+      try {
+        const result = await client.query<{ locked: boolean }>("select pg_try_advisory_lock(7272741) as locked");
+        locked = Boolean(result.rows[0]?.locked);
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+        if (code !== "55P03") throw error;
+      }
+      if (!locked) await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (!locked) throw new Error("Timed out waiting for the database migration lock");
     await client.query(
       "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );

@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
-import { WeekSchedule } from "@/components/week-schedule";
-import { macroStatus, normalizeVariance } from "@/lib/macro-variance";
+import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/macro-summary";
+import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
+import type { SuggestMacro } from "@/lib/food-suggestions";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
+import { budgetFromDiary } from "@/lib/food-budget";
+import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
 
 type TodayPayload = {
   today: string;
@@ -22,6 +25,7 @@ type TodayPayload = {
     current_week: number;
     macro_variance_mode?: string;
     macro_variance_value?: number;
+    sodium_limit_mg?: number;
   };
   day_target?: {
     day_type: string;
@@ -35,10 +39,21 @@ type TodayPayload = {
   optionalSaturday?: string;
   calendarLabel?: string;
   session: { id: string; status: string } | null;
-  habits: { id: string; name: string; completed: boolean }[];
-  nutrition: { calories: number; protein: number; carbs: number; fats: number; fiber?: number };
+  habits: { id: string; name: string; completed: boolean; notes?: string; target?: string }[];
+  cardio?: {
+    id: string;
+    activity: string;
+    duration_min: number;
+    distance_mi: number | null;
+    notes: string;
+    completed: boolean;
+    actual_duration_min: number | null;
+    actual_distance_mi: number | null;
+  }[];
+  nutrition: { calories: number; protein: number; carbs: number; fats: number; fiber?: number; sodium_mg?: number };
   streak: number;
   restDay: boolean;
+  check_ins?: CheckInTask[];
 };
 
 export default function ClientTodayPage() {
@@ -65,6 +80,8 @@ export default function ClientTodayPage() {
   const carbs = Number(data.nutrition?.carbs ?? 0);
   const fats = Number(data.nutrition?.fats ?? 0);
   const fiber = Number(data.nutrition?.fiber ?? 0);
+  const sodium = Number(data.nutrition?.sodium_mg ?? 0);
+  const sodiumLimit = Number(data.client.sodium_limit_mg ?? 2300);
   const remaining = Math.round(calorieGoal - calories);
   const caloriePct = Math.min(100, Math.round((calories / calorieGoal) * 100));
 
@@ -88,14 +105,67 @@ export default function ClientTodayPage() {
           <p>{data.workout?.focus ?? (data.calendarLabel || data.optionalSaturday || "Use today for mobility, steps, and protein.")}</p>
           {data.workout?.phase_name ? <p className="text-sm text-muted">{data.workout.phase_name}</p> : null}
           {data.workout && (
-            <Link className="btn btn-blush w-full" href="/client/workout">
-              {data.session?.status === "completed" ? "Review workout" : data.session ? "Continue workout" : "Start workout"}
-            </Link>
+            <>
+              <Link
+                className="btn btn-blush w-full"
+                href={
+                  data.session?.status === "completed"
+                    ? `/client/workout?workoutId=${data.workout.id}&sessionId=${data.session.id}&from=/client`
+                    : data.session
+                      ? `/client/workout?workoutId=${data.workout.id}&start=1&from=/client`
+                      : `/client/workout?workoutId=${data.workout.id}&from=/client`
+                }
+              >
+                {data.session?.status === "completed" ? "Edit workout" : data.session ? "Continue workout" : "Open workout"}
+              </Link>
+              {data.session?.status === "completed" ? (
+                <Link className="btn btn-ghost w-full" href={`/client/workout?workoutId=${data.workout.id}&from=/client`}>
+                  Start again
+                </Link>
+              ) : null}
+            </>
           )}
         </div>
       </section>
 
-      <WeekSchedule clientId={data.client.id} />
+      {(data.check_ins ?? []).length > 0 && (
+        <section className="space-y-3">
+          {(data.check_ins ?? []).map((task) => (
+            <CheckInTaskCard key={`${task.series_id}-${task.scheduled_on}`} clientId={data.client.id} task={task} onChanged={() => void load()} />
+          ))}
+        </section>
+      )}
+
+      {(data.cardio ?? []).length > 0 && (
+        <section className="card space-y-3 p-5">
+          <h2 className="display text-2xl">Today&apos;s cardio</h2>
+          {(data.cardio ?? []).map((item) => (
+            <TodayCardio key={item.id} item={item} onSaved={() => void load()} />
+          ))}
+        </section>
+      )}
+
+      <TodayMacros
+        clientId={data.client.id}
+        onLogged={() => void load()}
+        dayLabel={formatStudioDate(data.today, "long")}
+        calories={calories}
+        calorieGoal={calorieGoal}
+        protein={protein}
+        proteinGoal={proteinGoal}
+        carbs={carbs}
+        carbGoal={carbGoal}
+        fats={fats}
+        fatGoal={fatGoal}
+        fiber={fiber}
+        fiberGoal={fiberGoal}
+        sodium={sodium}
+        sodiumLimit={sodiumLimit}
+        remaining={remaining}
+        caloriePct={caloriePct}
+        varianceMode={data.client.macro_variance_mode}
+        varianceValue={data.client.macro_variance_value}
+      />
 
       <section className="card p-5">
         <div className="flex items-center justify-between">
@@ -115,7 +185,12 @@ export default function ClientTodayPage() {
                 }).then(load)
               }
             >
-              <span className="font-bold">{habit.name}</span>
+              <span>
+                <span className="font-bold">{habit.name}</span>
+                {(habit.target || habit.notes) && (
+                  <span className="mt-1 block text-sm text-muted">{[habit.target, habit.notes].filter(Boolean).join(" · ")}</span>
+                )}
+              </span>
               <span>{habit.completed ? "Done" : "Tap to check"}</span>
             </button>
           ))}
@@ -138,23 +213,6 @@ export default function ClientTodayPage() {
         </form>
       </section>
 
-      <TodayMacros
-        dayType={data.day_target?.day_type ?? "Daily"}
-        variance={normalizeVariance(data.client.macro_variance_mode, data.client.macro_variance_value)}
-        calories={calories}
-        calorieGoal={calorieGoal}
-        protein={protein}
-        proteinGoal={proteinGoal}
-        carbs={carbs}
-        carbGoal={carbGoal}
-        fats={fats}
-        fatGoal={fatGoal}
-        fiber={fiber}
-        fiberGoal={fiberGoal}
-        remaining={remaining}
-        caloriePct={caloriePct}
-      />
-
       <Link href="/store" className="card block p-5">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Programs store</p>
         <p className="display mt-1 text-2xl">Browse APF premade programs</p>
@@ -163,9 +221,52 @@ export default function ClientTodayPage() {
   );
 }
 
+function TodayCardio({
+  item,
+  onSaved,
+}: {
+  item: NonNullable<TodayPayload["cardio"]>[number];
+  onSaved: () => void;
+}) {
+  const [minutes, setMinutes] = useState(String(item.actual_duration_min ?? item.duration_min));
+  const [distance, setDistance] = useState(
+    item.actual_distance_mi == null ? (item.distance_mi == null ? "" : String(item.distance_mi)) : String(item.actual_distance_mi),
+  );
+  return (
+    <div className="rounded-2xl bg-cream p-3">
+      <p className="font-bold">{item.activity}</p>
+      <p className="text-sm text-muted">
+        Target {Math.round(item.duration_min)} min{item.distance_mi ? ` · ${item.distance_mi} mi` : ""}
+      </p>
+      {item.notes && <p className="text-sm text-muted">{item.notes}</p>}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <input className="field" inputMode="decimal" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Actual minutes" />
+        <input className="field" inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)} aria-label="Actual miles" placeholder="Miles" />
+      </div>
+      <button
+        className={`btn mt-2 w-full ${item.completed ? "btn-ghost" : "btn-primary"}`}
+        type="button"
+        onClick={() =>
+          void api(`/api/cardio/${item.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              actual_duration_min: Number(minutes),
+              actual_distance_mi: distance === "" ? null : Number(distance),
+              completed: !item.completed,
+            }),
+          }).then(onSaved)
+        }
+      >
+        {item.completed ? "Completed" : "Mark cardio done"}
+      </button>
+    </div>
+  );
+}
+
 function TodayMacros({
-  dayType,
-  variance,
+  clientId,
+  onLogged,
+  dayLabel,
   calories,
   calorieGoal,
   protein,
@@ -176,11 +277,16 @@ function TodayMacros({
   fatGoal,
   fiber,
   fiberGoal,
+  sodium,
+  sodiumLimit,
   remaining,
   caloriePct,
+  varianceMode,
+  varianceValue,
 }: {
-  dayType: string;
-  variance: ReturnType<typeof normalizeVariance>;
+  clientId: string;
+  onLogged: () => void;
+  dayLabel: string;
   calories: number;
   calorieGoal: number;
   protein: number;
@@ -191,46 +297,82 @@ function TodayMacros({
   fatGoal: number;
   fiber: number;
   fiberGoal: number;
+  sodium: number;
+  sodiumLimit: number;
   remaining: number;
   caloriePct: number;
+  varianceMode?: string;
+  varianceValue?: number;
 }) {
-  const rows = [
-    { label: "Calories", logged: calories, target: calorieGoal, unit: "" },
-    { label: "Protein", logged: protein, target: proteinGoal, unit: "g" },
-    { label: "Carbs", logged: carbs, target: carbGoal, unit: "g" },
-    { label: "Fat", logged: fats, target: fatGoal, unit: "g" },
-    { label: "Fiber", logged: fiber, target: fiberGoal, unit: "g" },
-  ];
+  const [macroView, setMacroView] = useMacroView();
+  const [suggestMacro, setSuggestMacro] = useState<SuggestMacro | null>(null);
+  const remainingMacros = {
+    calories: remaining,
+    protein: proteinGoal - protein,
+    carbs: carbGoal - carbs,
+    fats: fatGoal - fats,
+    fiber: fiberGoal - fiber,
+  };
+  const macroBudget = budgetFromDiary({
+    calorieGoal,
+    proteinGoal,
+    carbGoal,
+    fatGoal,
+    calories,
+    protein,
+    carbs,
+    fats,
+    varianceMode,
+    varianceValue,
+  });
   return (
     <section className="card p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Today&apos;s Macros</p>
-          <h2 className="display text-2xl">{dayType}</h2>
+          <h2 className="display text-2xl">{dayLabel}</h2>
         </div>
         <p className="text-sm font-bold">{remaining} kcal left</p>
       </div>
       <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-cream">
         <div className="h-full rounded-full bg-blush" style={{ width: `${caloriePct}%` }} />
       </div>
-      <div className="mt-4 space-y-3">
-        {rows.map((row) => {
-          const status = macroStatus(row.logged, row.target, variance, row.unit);
-          const pct = row.target > 0 ? Math.min(100, Math.round((row.logged / row.target) * 100)) : 0;
-          return (
-            <div key={row.label}>
-              <div className="flex justify-between gap-2 text-sm font-bold">
-                <span>{row.label}</span>
-                <span>{Math.round(row.logged)}{row.unit} / {row.target}{row.unit}</span>
-              </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-cream">
-                <div className={`h-full rounded-full ${status.onTarget ? "bg-[#3d8b62]" : "bg-blush"}`} style={{ width: `${pct}%` }} />
-              </div>
-              <p className="mt-1 text-xs text-muted">{status.detail}</p>
-            </div>
-          );
-        })}
+      <p className="mt-2 text-sm text-muted">{Math.round(calories)} / {calorieGoal} kcal</p>
+      <div className="mt-4 flex justify-center">
+        <MacroViewToggle mode={macroView} onChange={setMacroView} />
       </div>
+      <div className="mt-4">
+        <MacroSummaryRows
+          mode={macroView}
+          onSelectMacro={setSuggestMacro}
+          values={{
+            protein,
+            proteinGoal,
+            carbs,
+            carbGoal,
+            fats,
+            fatGoal,
+            fiber,
+            fiberGoal,
+            sodium,
+            sodiumLimit,
+          }}
+        />
+      </div>
+      <div className="mt-4">
+        <WhatCanIEatButton clientId={clientId} remaining={remainingMacros} budget={macroBudget} onLogged={onLogged} />
+      </div>
+      {suggestMacro && (
+        <WhatCanIEatDialog
+          clientId={clientId}
+          remaining={remainingMacros}
+          budget={macroBudget}
+          macro={suggestMacro}
+          onMacro={setSuggestMacro}
+          onClose={() => setSuggestMacro(null)}
+          onLogged={onLogged}
+        />
+      )}
       <Link href="/client/nutrition" className="btn btn-ghost mt-4 w-full">Open nutrition diary</Link>
     </section>
   );
