@@ -675,6 +675,7 @@ async function route(
   if (a === "nutrition" && !b && method === "GET") return getNutrition(viewer, url);
   if (a === "nutrition" && b === "trends" && method === "GET") return getNutritionTrends(viewer, url);
   if (a === "nutrition" && !b && method === "POST") return addNutrition(viewer, body);
+  if (a === "nutrition" && b === "batch" && method === "POST") return addNutritionBatch(viewer, body);
   if (a === "nutrition" && b === "copy-day" && method === "POST") return copyNutritionDay(viewer, body);
   if (a === "nutrition" && b === "copy-meal" && method === "POST") return copyNutritionMeal(viewer, body);
   if (a === "nutrition" && b && method === "PATCH") return updateNutrition(viewer, b, body);
@@ -5267,18 +5268,15 @@ async function searchExternalFoods(url: URL) {
   return json({ foods, source: foods.length ? "open-food-facts" : "unavailable" });
 }
 
-async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
-  const clientId = str(body.client_id);
-  const client = await clientInScope(viewer, clientId);
-  if (!client) return notFound("Client not found");
-  const meal = normalizeMeal(str(body.meal_type));
+async function insertNutritionLog(clientId: string, meal: string, body: Record<string, unknown>) {
   const food = str(body.food_name) || (bool(body.quick_add) ? "Quick add" : "");
-  if (!meal || !food) return badRequest("Meal and food name are required");
+  if (!food) return null;
+  const id = randomUUID();
   await sql(
-    `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+    `insert into nutrition_logs (id, client_id, logged_on, meal_type, food_name, calories, protein, carbs, fats, serving_qty, serving_unit, servings, food_id, fiber, sodium_mg, sugar, saturated_fat, cholesterol_mg, potassium_mg, calcium_mg, iron_mg, vitamin_d_mcg, logged_amount, logged_unit, serving_grams, serving_ml)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
     [
-      randomUUID(),
+      id,
       clientId,
       str(body.logged_on) || studioToday(),
       meal,
@@ -5292,26 +5290,47 @@ async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
       num(body.servings, 1),
       str(body.food_id) || null,
       ...microParams(body),
-    ],
-  );
-  await sql(
-    `update nutrition_logs
-     set logged_amount = $2, logged_unit = $3, serving_grams = $4, serving_ml = $5
-     where id = (
-       select id from nutrition_logs where client_id = $1 order by created_at desc limit 1
-     )`,
-    [
-      clientId,
       num(body.logged_amount, num(body.servings, 1)),
       str(body.logged_unit, "serving") || "serving",
       body.serving_grams === undefined || body.serving_grams === null || body.serving_grams === "" ? null : num(body.serving_grams),
       body.serving_ml === undefined || body.serving_ml === null || body.serving_ml === "" ? null : num(body.serving_ml),
     ],
   );
+  return id;
+}
+
+async function addNutrition(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const meal = normalizeMeal(str(body.meal_type));
+  const food = str(body.food_name) || (bool(body.quick_add) ? "Quick add" : "");
+  if (!meal || !food) return badRequest("Meal and food name are required");
+  await insertNutritionLog(clientId, meal, body);
   if (bool(body.save_food)) {
     await upsertStudioFood(viewer, { ...body, food_name: food });
   }
   return json({ ok: true });
+}
+
+async function addNutritionBatch(viewer: Viewer, body: Record<string, unknown>) {
+  const clientId = str(body.client_id);
+  const client = await clientInScope(viewer, clientId);
+  if (!client) return notFound("Client not found");
+  const meal = normalizeMeal(str(body.meal_type));
+  const foods = Array.isArray(body.foods) ? body.foods : [];
+  if (!meal) return badRequest("Choose a meal");
+  if (!foods.length) return badRequest("Choose at least one food");
+  const loggedOn = str(body.logged_on) || studioToday();
+  let count = 0;
+  for (const raw of foods) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = { ...(raw as Record<string, unknown>), logged_on: loggedOn };
+    const id = await insertNutritionLog(clientId, meal, item);
+    if (id) count += 1;
+  }
+  if (!count) return badRequest("Choose at least one food");
+  return json({ ok: true, count });
 }
 
 async function copyNutritionDay(viewer: Viewer, body: Record<string, unknown>) {

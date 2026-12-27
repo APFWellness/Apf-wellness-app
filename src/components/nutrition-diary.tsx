@@ -7,6 +7,7 @@ import { MacroSummaryRows, MacroViewToggle, useMacroView } from "@/components/ma
 import { MacroWeekEditor } from "@/components/macro-week-editor";
 import { WhatCanIEatButton, WhatCanIEatDialog } from "@/components/what-can-i-eat";
 import { ApfFoodListButton } from "@/components/apf-food-list";
+import { APF_FOOD_SECTIONS } from "@/lib/apf-food-list";
 import { VoiceFoodLogButton } from "@/components/voice-food-log";
 import { mealBalanceKey, mealBalanceNotices } from "@/lib/meal-balance";
 import { budgetFromDiary } from "@/lib/food-budget";
@@ -760,7 +761,11 @@ function AddFoodModal({
   onClose: () => void;
   onAdded: () => void;
 }) {
-  const [tab, setTab] = useState<"search" | "recent" | "frequent" | "quick" | "custom" | "link">("search");
+  const [tab, setTab] = useState<"search" | "recent" | "frequent" | "apf" | "customfoods" | "quick" | "custom" | "link">("search");
+  const [library, setLibrary] = useState<FoodHit[]>([]);
+  const [queue, setQueue] = useState<QueuedFood[]>([]);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [logging, setLogging] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkMessage, setLinkMessage] = useState("");
   const [custom, setCustom] = useState({
@@ -963,19 +968,91 @@ function AddFoodModal({
     onAdded();
   }
 
-  const list = tab === "recent" ? recent : tab === "frequent" ? frequent : [...local, ...external];
+  useEffect(() => {
+    if (tab !== "apf" && tab !== "customfoods") return;
+    void api<FoodHit[]>("/api/food-library").then(setLibrary).catch(() => setLibrary([]));
+  }, [tab]);
+
+  const apfFoods = library.filter((food) => matchesApfFood(food.name || food.food_name || ""));
+  const customFoods = library.filter((food) => /custom/i.test(food.category || ""));
+  const list = tab === "recent" ? recent : tab === "frequent" ? frequent : tab === "apf" ? apfFoods : tab === "customfoods" ? customFoods : [...local, ...external];
+  const queueTotals = queue.reduce(
+    (sum, item) => ({
+      calories: sum.calories + item.calories,
+      protein: sum.protein + item.protein,
+      carbs: sum.carbs + item.carbs,
+      fats: sum.fats + item.fats,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fats: 0 },
+  );
+
+  function queueFood(food: FoodHit, amountValue = Number(food.servings || 1), unitValue: (typeof AMOUNT_UNITS)[number] = "serving") {
+    const scaledFood = scaleFood(food, amountValue, unitValue);
+    setQueue((current) => [
+      ...current,
+      {
+        key: `${food.id ?? food.name ?? food.food_name}-${Date.now()}-${current.length}`,
+        food,
+        amount: amountValue,
+        unit: unitValue,
+        ...scaledFood,
+      },
+    ]);
+  }
+
+  async function logQueue() {
+    if (!queue.length) return;
+    setLogging(true);
+    try {
+      await api("/api/nutrition/batch", {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          logged_on: day,
+          meal_type: meal,
+          foods: queue.map((item) => ({
+            food_name: item.food.name || item.food.food_name,
+            food_id: item.food.id && !String(item.food.id).startsWith("off-") ? item.food.id : null,
+            serving_qty: item.food.serving_qty ?? 1,
+            serving_unit: item.food.serving_unit ?? "serving",
+            servings: item.amount,
+            logged_amount: item.amount,
+            logged_unit: item.unit,
+            serving_grams: servingBasis(item.food).grams,
+            serving_ml: servingBasis(item.food).ml,
+            calories: item.calories,
+            protein: item.protein,
+            carbs: item.carbs,
+            fats: item.fats,
+            fiber: item.fiber,
+            sodium_mg: item.sodium_mg,
+            sugar: item.sugar,
+            saturated_fat: item.saturated_fat,
+            cholesterol_mg: item.cholesterol_mg,
+            potassium_mg: item.potassium_mg,
+            calcium_mg: item.calcium_mg,
+            iron_mg: item.iron_mg,
+            vitamin_d_mcg: item.vitamin_d_mcg,
+          })),
+        }),
+      });
+      onAdded();
+    } finally {
+      setLogging(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-40 flex items-end bg-black/40 p-3 sm:items-center sm:justify-center">
-      <div className="card max-h-[88dvh] w-full max-w-lg overflow-y-auto p-4">
+      <div className={`card max-h-[88dvh] w-full max-w-lg overflow-y-auto p-4 ${queue.length ? "pb-36" : ""}`}>
         <div className="flex items-center justify-between">
           <h2 className="display text-2xl">Add to {meal}</h2>
           <button className="btn btn-ghost" onClick={onClose}>Close</button>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(["search", "recent", "frequent", "quick"] as const).map((item) => (
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {(["search", "recent", "frequent", "apf", "customfoods", "quick"] as const).map((item) => (
             <button key={item} className={`btn px-3 text-sm ${tab === item ? "btn-primary" : "btn-ghost"}`} onClick={() => { setTab(item); setSelected(null); }}>
-              {item === "search" ? "Search" : item === "recent" ? "Recent" : item === "frequent" ? "Frequent" : "Quick Add"}
+              {item === "search" ? "Search" : item === "recent" ? "Recent" : item === "frequent" ? "Frequent" : item === "apf" ? "APF Food List" : item === "customfoods" ? "Custom foods" : "Quick Add"}
             </button>
           ))}
         </div>
@@ -1043,21 +1120,33 @@ function AddFoodModal({
             )}
             <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">
               {list.map((food, index) => (
-                <button
-                  type="button"
+                <div
                   key={`${food.id ?? food.food_name ?? food.name}-${index}`}
-                  className={`block w-full rounded-2xl px-3 py-3 text-left ${selected === food ? "bg-blush" : "bg-cream"}`}
-                  onClick={() => {
-                    setSelected(food);
-                    setServings(String(food.servings || 1));
-                    setUnit("serving");
-                  }}
+                  className={`flex items-center gap-2 rounded-2xl px-3 py-3 ${selected === food ? "bg-blush" : "bg-cream"}`}
                 >
-                  <p className="font-bold">{food.name || food.food_name}</p>
-                  <p className="text-xs text-muted">
-                    {food.category || "Logged food"} · {food.serving_qty ?? 1} {food.serving_unit ?? "serving"} · {Math.round(Number(food.calories))} kcal
-                  </p>
-                </button>
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => {
+                      setSelected(food);
+                      setServings(String(food.servings || 1));
+                      setUnit("serving");
+                    }}
+                  >
+                    <p className="font-bold">{food.name || food.food_name}</p>
+                    <p className="text-xs text-muted">
+                      {food.category || "Logged food"} · {food.serving_qty ?? 1} {food.serving_unit ?? "serving"} · {Math.round(Number(food.calories))} kcal
+                    </p>
+                  </button>
+                  <button
+                    className="btn btn-primary shrink-0 px-3"
+                    type="button"
+                    aria-label={`Add ${food.name || food.food_name} to selection`}
+                    onClick={() => queueFood(food)}
+                  >
+                    +
+                  </button>
+                </div>
               ))}
             </div>
             {selected && scaled && (
@@ -1083,10 +1172,63 @@ function AddFoodModal({
                   {scaled.calories} kcal · {scaled.protein}p · {scaled.carbs}c · {scaled.fats}f · {scaled.fiber}g fiber · {scaled.sodium_mg}mg sodium
                 </p>
                 <button className="btn btn-primary mt-3 w-full" onClick={() => void addSelected()}>Add food</button>
+                <button
+                  className="btn btn-blush mt-2 w-full"
+                  type="button"
+                  onClick={() => {
+                    if (!selected) return;
+                    queueFood(selected, amount || 1, unit);
+                    setSelected(null);
+                  }}
+                >
+                  Add to selection
+                </button>
               </div>
             )}
           </>
         )}
+        {queue.length > 0 ? (
+          <div className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-lg rounded-[24px] border border-[#111111]/10 bg-[#F6F2EC] p-3 shadow-lg">
+            <button className="w-full text-left" type="button" onClick={() => setQueueOpen((value) => !value)}>
+              <p className="text-sm font-bold text-[#111111]">
+                {queue.length} food{queue.length === 1 ? "" : "s"} selected · {Math.round(queueTotals.calories)} kcal · P {Math.round(queueTotals.protein)}g · C {Math.round(queueTotals.carbs)}g · F {Math.round(queueTotals.fats)}g
+              </p>
+            </button>
+            {queueOpen ? (
+              <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
+                {queue.map((item) => (
+                  <div key={item.key} className="rounded-2xl bg-white px-3 py-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold">{item.food.name || item.food.food_name}</p>
+                        <p className="text-xs text-muted">{formatLoggedAmount(item.amount, item.unit)} · {Math.round(item.calories)} kcal</p>
+                      </div>
+                      <button className="text-xs font-bold" type="button" onClick={() => setQueue((current) => current.filter((row) => row.key !== item.key))}>
+                        Remove
+                      </button>
+                    </div>
+                    <label className="mt-2 grid gap-1 text-xs font-bold">
+                      Servings
+                      <input
+                        className="field"
+                        inputMode="decimal"
+                        value={String(item.amount)}
+                        onChange={(e) => {
+                          const nextAmount = Number(e.target.value) || 0;
+                          const scaledFood = scaleFood(item.food, nextAmount, item.unit);
+                          setQueue((current) => current.map((row) => (row.key === item.key ? { ...row, amount: nextAmount, ...scaledFood } : row)));
+                        }}
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <button className="btn btn-primary mt-2 w-full" type="button" disabled={logging} onClick={() => void logQueue()}>
+              Log {queue.length} food{queue.length === 1 ? "" : "s"}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -1274,4 +1416,46 @@ function shiftDate(iso: string, days: number) {
 
 function round1(value: number) {
   return Math.round(value * 10) / 10;
+}
+
+type QueuedFood = {
+  key: string;
+  food: FoodHit;
+  amount: number;
+  unit: (typeof AMOUNT_UNITS)[number];
+  calories: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  fiber: number;
+  sodium_mg: number;
+  sugar: number;
+  saturated_fat: number;
+  cholesterol_mg: number;
+  potassium_mg: number;
+  calcium_mg: number;
+  iron_mg: number;
+  vitamin_d_mcg: number;
+};
+
+function scaleFood(food: FoodHit, amount: number, unit: (typeof AMOUNT_UNITS)[number]) {
+  const baseServings = food.servings && food.food_name ? food.servings : 1;
+  const multiplier = servingMultiplier(amount, unit, food) / baseServings;
+  return {
+    calories: round1(Number(food.calories) * multiplier),
+    protein: round1(Number(food.protein) * multiplier),
+    carbs: round1(Number(food.carbs) * multiplier),
+    fats: round1(Number(food.fats) * multiplier),
+    ...scaleMicros(food as unknown as Record<string, unknown>, multiplier, 1),
+  };
+}
+
+function matchesApfFood(name: string) {
+  const normalized = name.toLowerCase();
+  return APF_FOOD_SECTIONS.some((section) =>
+    section.items.some((item) => {
+      const token = item.toLowerCase().replace(/^all /, "");
+      return normalized.includes(token) || token.includes(normalized);
+    }),
+  );
 }
