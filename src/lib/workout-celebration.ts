@@ -42,7 +42,10 @@ export async function completedWorkoutCount(clientId: string) {
 
 async function sqlOneCount(clientId: string) {
   const rows = await sql<{ n: string }>(
-    "select count(*)::text as n from workout_sessions where client_id = $1 and status = 'completed'",
+    `select (
+       (select count(*) from workout_sessions where client_id = $1 and status = 'completed')
+       + (select count(*) from client_cardio_sessions where client_id = $1 and completed = true and source = 'client')
+     )::text as n`,
     [clientId],
   );
   return Number(rows[0]?.n ?? 0);

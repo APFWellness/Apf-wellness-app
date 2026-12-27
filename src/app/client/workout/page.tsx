@@ -18,6 +18,7 @@ import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
 import { unlockRestAudio } from "@/lib/rest-audio";
 import { releaseScreenWakeLock, requestScreenWakeLock } from "@/lib/wake-lock";
+import { AddWorkoutButton } from "@/components/client-workout-dialog";
 
 function SetColumnHeaders() {
   return (
@@ -74,11 +75,13 @@ type SessionPayload = {
 };
 type HistoryRow = {
   id: string;
-  workout_id: string;
+  workout_id: string | null;
   workout_name: string;
   status: string;
   started_at: string;
   substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
+  kind?: string;
+  source?: string;
 };
 type PhaseWorkout = {
   id: string;
@@ -94,6 +97,7 @@ type WorkoutListPayload = {
   week_number: number;
   phase: { id: string; name: string; starts_on: string | null; ends_on: string | null; note: string } | null;
   workouts: PhaseWorkout[];
+  client_workouts?: (PhaseWorkout & { scheduled_on?: string | null; source?: string })[];
 };
 
 export default function WorkoutPage() {
@@ -149,14 +153,14 @@ function WorkoutList() {
   const [error, setError] = useState("");
   const clientId = me?.prefs.active_client_id;
 
-  useEffect(() => {
+  async function load() {
     if (!clientId) return;
-    void api<WorkoutListPayload>(`/api/client-workouts?clientId=${clientId}`)
-      .then(setData)
-      .catch((err: Error) => setError(err.message));
-    void api<HistoryRow[]>(`/api/sessions?clientId=${clientId}`)
-      .then(setHistory)
-      .catch(() => setHistory([]));
+    setData(await api<WorkoutListPayload>(`/api/client-workouts?clientId=${clientId}`));
+    setHistory(await api<HistoryRow[]>(`/api/sessions?clientId=${clientId}`).catch(() => []));
+  }
+
+  useEffect(() => {
+    void load().catch((err: Error) => setError(err.message));
   }, [clientId]);
 
   if (error) return <p className="card p-5">{error}</p>;
@@ -179,6 +183,45 @@ function WorkoutList() {
         </p>
         {data.phase?.note ? <p className="mt-1 text-sm text-muted">{data.phase.note}</p> : null}
       </div>
+      {clientId ? <AddWorkoutButton clientId={clientId} from="/client/workout" onSaved={() => void load()} /> : null}
+      {(data.client_workouts ?? []).length > 0 && (
+        <section className="space-y-3">
+          <h2 className="display text-2xl">Your workouts</h2>
+          {(data.client_workouts ?? []).map((workout) => (
+            <article key={workout.id} className="card space-y-3 p-4">
+              <div>
+                <h3 className="display text-3xl">{workout.name}</h3>
+                <p className="text-sm text-muted">
+                  Client workout · Strength
+                  {workout.scheduled_on ? ` · ${workout.scheduled_on}` : ""}
+                  {` · ${workout.exercise_count} exercise${workout.exercise_count === 1 ? "" : "s"}`}
+                </p>
+              </div>
+              <Link
+                className="btn btn-blush w-full"
+                href={
+                  workout.session_status === "in_progress"
+                    ? `/client/workout?workoutId=${workout.id}&start=1&clientId=${clientId}&from=/client/workout`
+                    : workout.session_status === "completed" && workout.session_id
+                      ? `/client/workout?workoutId=${workout.id}&sessionId=${workout.session_id}&clientId=${clientId}&from=/client/workout`
+                      : `/client/workout?workoutId=${workout.id}&clientId=${clientId}&from=/client/workout`
+                }
+              >
+                {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Open Workout"}
+              </Link>
+              <button
+                className="btn btn-ghost w-full"
+                type="button"
+                onClick={() => {
+                  void api(`/api/client-workouts/${workout.id}`, { method: "DELETE" }).then(() => load());
+                }}
+              >
+                Delete workout
+              </button>
+            </article>
+          ))}
+        </section>
+      )}
       {data.workouts.length === 0 && <p className="card p-5">No workouts are in this phase yet.</p>}
       <div className="space-y-3">
         {data.workouts.map((workout) => (
@@ -220,13 +263,20 @@ function WorkoutList() {
         {history.length === 0 && <p className="p-4 text-muted">No workouts logged yet.</p>}
         {history.map((session) => (
           <Link
-            key={session.id}
+            key={`${session.kind ?? "strength"}-${session.id}`}
             className="flex items-center justify-between gap-3 p-4"
-            href={`/client/workout?workoutId=${session.workout_id}&sessionId=${session.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}
+            href={
+              session.kind === "cardio" || !session.workout_id
+                ? "/client/schedule"
+                : `/client/workout?workoutId=${session.workout_id}&sessionId=${session.id}${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`
+            }
           >
             <div>
               <p className="font-bold">{session.workout_name}</p>
-              <p className="text-sm text-muted">{new Date(session.started_at).toLocaleString()}</p>
+              <p className="text-sm text-muted">
+                {session.source === "client" ? `Client workout · ${session.kind === "cardio" ? "Cardio" : "Strength"} · ` : ""}
+                {session.kind === "cardio" ? String(session.started_at).slice(0, 10) : new Date(session.started_at).toLocaleString()}
+              </p>
               {(session.substitutions ?? []).map((swap) => (
                 <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">
                   {swap.substitute_exercise_name} (Substituted for {swap.original_exercise_name})

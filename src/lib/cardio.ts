@@ -1,12 +1,14 @@
 export const CARDIO_ACTIVITIES = [
   "Walking",
+  "Treadmill",
   "Incline Treadmill Walk",
   "Running",
   "Cycling",
-  "StairMaster",
   "Elliptical",
+  "StairMaster",
   "Rowing",
   "Swimming",
+  "Hiking",
   "HIIT",
   "Custom",
 ] as const;

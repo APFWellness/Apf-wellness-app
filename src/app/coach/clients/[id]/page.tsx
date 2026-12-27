@@ -47,7 +47,9 @@ type ClientDetail = {
     week_number: number;
     notes?: string;
     substitutions?: { substitute_exercise_name: string; original_exercise_name: string }[];
+    source?: string;
   }[];
+  client_cardio?: { id: string; activity: string; scheduled_on: string; completed: boolean }[];
 };
 
 export default function CoachClientPage() {
@@ -209,7 +211,13 @@ export default function CoachClientPage() {
       {tab === "checkins" && <CheckInHistory clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
-          {detail.sessions.length === 0 && <p className="p-4 text-muted">No sessions logged yet.</p>}
+          {detail.sessions.length === 0 && !(detail.client_cardio ?? []).length && <p className="p-4 text-muted">No sessions logged yet.</p>}
+          {(detail.client_cardio ?? []).map((item) => (
+            <div key={item.id} className="p-4">
+              <p className="font-bold">{item.activity}</p>
+              <p className="text-sm text-muted">Client workout · Cardio · {String(item.scheduled_on).slice(0, 10)}{item.completed ? " · Completed" : ""}</p>
+            </div>
+          ))}
           {detail.sessions.map((session) => (
             <Link
               key={session.id}
@@ -218,7 +226,10 @@ export default function CoachClientPage() {
             >
               <div>
                 <p className="font-bold">{session.workout_name}</p>
-                <p className="text-sm text-muted">Week {session.week_number} · {new Date(session.started_at).toLocaleString()}</p>
+                <p className="text-sm text-muted">
+                  {session.source === "client" ? "Client workout · Strength · " : ""}
+                  Week {session.week_number} · {new Date(session.started_at).toLocaleString()}
+                </p>
                 {session.notes ? <p className="text-sm">Note: {session.notes}</p> : null}
                 {(session.substitutions ?? []).map((swap) => (
                   <p key={`${swap.substitute_exercise_name}-${swap.original_exercise_name}`} className="text-sm">

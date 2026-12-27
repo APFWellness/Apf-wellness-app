@@ -14,7 +14,7 @@ import {
   workoutCalendarTone,
 } from "@/components/workout-calendar-status";
 
-type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string };
+type ScheduledWorkout = { id: string; name: string; moved_from?: string; status?: string; source?: string };
 type CardioItem = {
   id: string;
   activity: string;
@@ -24,6 +24,8 @@ type CardioItem = {
   completed: boolean;
   actual_duration_min: number | null;
   actual_distance_mi: number | null;
+  source?: string;
+  calories?: number | null;
 };
 type ScheduleDay = { date: string; weekday: number; workouts: ScheduledWorkout[]; cardio?: CardioItem[]; check_ins?: CheckInTask[] };
 
@@ -33,12 +35,16 @@ export function WeekSchedule({
   clientId,
   canLogCardio = false,
   canManageCheckIns = false,
+  canManageOwnWorkouts = false,
   from = "/client",
+  onSelectDate,
 }: {
   clientId: string;
   canLogCardio?: boolean;
   canManageCheckIns?: boolean;
+  canManageOwnWorkouts?: boolean;
   from?: string;
+  onSelectDate?: (date: string) => void;
 }) {
   const [start, setStart] = useState(startOfWeek(studioToday()));
   const [days, setDays] = useState<ScheduleDay[]>([]);
@@ -108,6 +114,7 @@ export function WeekSchedule({
           <div
             key={day.date}
             className="min-h-28 rounded-2xl bg-cream p-3"
+            onClick={() => onSelectDate?.(day.date)}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
@@ -142,6 +149,18 @@ export function WeekSchedule({
                     {workout.name}
                     {workout.status === "completed" ? " · Edit" : ""}
                   </Link>
+                  {workout.source === "client" ? <p className="text-[11px] font-bold text-muted">Client workout · Strength</p> : null}
+                  {canManageOwnWorkouts && workout.source === "client" ? (
+                    <button
+                      className="mt-1 text-xs font-bold"
+                      type="button"
+                      onClick={() => {
+                        void api(`/api/client-workouts/${workout.id}`, { method: "DELETE" }).then(() => load());
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
                   <div className="mt-1">
                     <WorkoutStatusBadge tone={tone} />
                   </div>
@@ -158,13 +177,28 @@ export function WeekSchedule({
                 </div>
                 );
               })}
-              {(day.cardio ?? []).map((item) => (
-                <div key={item.id} className="rounded-xl bg-[#e7f1ea] p-2">
+              {(day.cardio ?? []).map((item) => {
+                const tone = item.source === "client" ? workoutCalendarTone(item.completed ? "completed" : "", day.date, studioToday()) : null;
+                return (
+                <div key={item.id} className={`rounded-xl border p-2 ${tone ? workoutCalendarClass(tone) : "bg-[#e7f1ea]"}`}>
                   <p className="text-sm font-bold">{item.activity}</p>
+                  {item.source === "client" ? <p className="text-[11px] font-bold">Client workout · Cardio</p> : null}
                   <p className="text-xs text-muted">
                     {Math.round(item.duration_min)} min{item.distance_mi ? ` · ${item.distance_mi} mi` : ""}
                     {item.completed ? " · Done" : ""}
                   </p>
+                  {tone ? <WorkoutStatusBadge tone={tone} /> : null}
+                  {canManageOwnWorkouts && item.source === "client" ? (
+                    <button
+                      className="mt-1 text-xs font-bold"
+                      type="button"
+                      onClick={() => {
+                        void api(`/api/cardio/${item.id}`, { method: "DELETE" }).then(() => load());
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
                   {item.notes && <p className="text-xs text-muted">{item.notes}</p>}
                   {canLogCardio && (
                     <CardioLog
@@ -173,7 +207,8 @@ export function WeekSchedule({
                     />
                   )}
                 </div>
-              ))}
+                );
+              })}
               {(day.check_ins ?? []).map((item) => (
                 <div key={`${day.date}-${item.series_id}`} className="rounded-xl bg-[#f4e4f0] p-2">
                   <button className="block w-full text-left" type="button" onClick={() => setOpenCheckIn(item)}>

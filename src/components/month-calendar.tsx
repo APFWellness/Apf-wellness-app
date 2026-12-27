@@ -17,7 +17,7 @@ import {
   workoutCalendarTone,
 } from "@/components/workout-calendar-status";
 
-type WorkoutItem = { id: string; name: string; status?: string; moved_from?: string };
+type WorkoutItem = { id: string; name: string; status?: string; moved_from?: string; source?: string };
 type CardioItem = {
   id: string;
   activity: string;
@@ -27,6 +27,7 @@ type CardioItem = {
   completed: boolean;
   actual_duration_min: number | null;
   actual_distance_mi: number | null;
+  source?: string;
 };
 type HabitItem = {
   id: string;
@@ -274,6 +275,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                         ) : null}
                         {workout.name}
                       </span>
+                      {workout.source === "client" ? <span className="mt-0.5 block text-[10px] font-bold">Client workout · Strength</span> : null}
                       <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.08em]">
                         {tone === "completed" ? "Completed" : tone === "missed" ? "Not done" : workout.status === "in_progress" ? "In progress" : "Scheduled"}
                       </span>
@@ -283,7 +285,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                   {(day?.cardio ?? []).map((item) => (
                     <button
                       key={item.id}
-                      className="block w-full rounded-xl bg-[#e7f1ea] px-2 py-1 text-left text-[11px] font-bold"
+                      className={`block w-full rounded-xl border px-2 py-1 text-left text-[11px] font-bold ${item.source === "client" ? workoutCalendarClass(workoutCalendarTone(item.completed ? "completed" : "", date, today)) : "bg-[#e7f1ea]"}`}
                       type="button"
                       draggable
                       onDragStart={(event) => {
@@ -297,6 +299,7 @@ export function MonthCalendar({ clientId }: { clientId: string }) {
                       }}
                     >
                       {item.activity} · {Math.round(item.duration_min)} min
+                      {item.source === "client" ? " · Client workout · Cardio" : ""}
                       {item.completed ? " · Done" : ""}
                     </button>
                   ))}

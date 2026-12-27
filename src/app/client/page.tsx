@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { budgetFromDiary } from "@/lib/food-budget";
 import { CheckInTaskCard, type CheckInTask } from "@/components/check-in-task";
+import { AddWorkoutButton } from "@/components/client-workout-dialog";
 
 type TodayPayload = {
   today: string;
@@ -36,6 +37,7 @@ type TodayPayload = {
     fiber_target?: number;
   };
   workout: { id: string; name: string; focus: string; week_number: number; day_number: number; phase_name?: string | null } | null;
+  client_workouts?: { id: string; name: string; status?: string }[];
   optionalSaturday?: string;
   calendarLabel?: string;
   session: { id: string; status: string } | null;
@@ -127,6 +129,28 @@ export default function ClientTodayPage() {
           )}
         </div>
       </section>
+
+      {(data.client_workouts ?? []).length > 0 && (
+        <section className="card space-y-3 p-5">
+          <h2 className="display text-2xl">Your workouts</h2>
+          {(data.client_workouts ?? []).map((workout) => (
+            <Link
+              key={workout.id}
+              className="block rounded-2xl bg-cream px-4 py-3"
+              href={
+                workout.status === "completed"
+                  ? `/client/workout?workoutId=${workout.id}&clientId=${data.client.id}&from=/client`
+                  : `/client/workout?workoutId=${workout.id}&start=1&clientId=${data.client.id}&from=/client`
+              }
+            >
+              <p className="font-bold">{workout.name}</p>
+              <p className="text-sm text-muted">Client workout · Strength{workout.status === "completed" ? " · Completed" : ""}</p>
+            </Link>
+          ))}
+        </section>
+      )}
+
+      <AddWorkoutButton clientId={data.client.id} defaultDate={data.today} from="/client" onSaved={() => void load()} />
 
       {(data.check_ins ?? []).length > 0 && (
         <section className="space-y-3">
