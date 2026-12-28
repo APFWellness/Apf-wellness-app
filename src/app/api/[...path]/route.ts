@@ -1838,6 +1838,13 @@ function programWeekForDate(currentWeek: number, date: string, today: string) {
   return currentWeek + offset;
 }
 
+function phaseWeekForDate(startsOn: string | null | undefined, date: string, fallback: number) {
+  if (!startsOn) return fallback;
+  const start = Date.parse(`${startOfWeek(dateOnly(startsOn))}T12:00:00Z`);
+  const target = Date.parse(`${startOfWeek(date)}T12:00:00Z`);
+  return Math.round((target - start) / 86400000 / 7) + 1;
+}
+
 async function scheduledWorkoutsForDate(clientId: string, date: string) {
   const client = await sqlOne<{ program_id: string | null; current_week: number }>(
     "select program_id, current_week from clients where id = $1",
@@ -1846,15 +1853,27 @@ async function scheduledWorkoutsForDate(clientId: string, date: string) {
   const today = studioToday();
   const clientWorkouts = await clientAddedWorkoutsForDate(clientId, date);
   if (!client?.program_id) return clientWorkouts;
-  const weekNumber = programWeekForDate(Number(client.current_week), date, today);
+  const phaseStart = await sqlOne<{ starts_on: string | null; current_phase_id: string | null }>(
+    `select ph.starts_on, p.current_phase_id
+     from programs p
+     left join program_phases ph on ph.id = p.current_phase_id
+     where p.id = $1`,
+    [client.program_id],
+  );
+  const weekNumber = phaseWeekForDate(
+    phaseStart?.starts_on ? dateOnly(phaseStart.starts_on) : null,
+    date,
+    programWeekForDate(Number(client.current_week), date, today),
+  );
   const weekday = studioWeekday(date);
   const template = await sql<Record<string, unknown>>(
     `select w.*, ph.name as phase_name
      from workouts w
      left join program_phases ph on ph.id = w.phase_id
      where w.program_id = $1 and w.week_number = $2 and w.weekday = $3
+       and ($4::uuid is null or w.phase_id = $4::uuid or w.phase_id is null)
      order by w.day_number`,
-    [client.program_id, weekNumber, weekday],
+    [client.program_id, weekNumber, weekday, phaseStart?.current_phase_id ?? null],
   );
   const moves = await sql<{ workout_id: string; original_on: string; scheduled_on: string }>(
     `select workout_id, original_on, scheduled_on
@@ -2050,7 +2069,11 @@ async function getClientWorkouts(viewer: Viewer, url: URL) {
      where p.id = $1`,
     [client.program_id],
   );
-  const weekNumber = Number(client.current_week) || 1;
+  const phaseStartsOn = phase?.starts_on ? dateOnly(phase.starts_on) : null;
+  const today = studioToday();
+  const weekNumber = phaseStartsOn
+    ? Math.max(1, phaseWeekForDate(phaseStartsOn, today < phaseStartsOn ? phaseStartsOn : today, Number(client.current_week) || 1))
+    : Number(client.current_week) || 1;
   const workouts = await sql<Record<string, unknown>>(
     `select w.id, w.name, w.focus, w.weekday, w.week_number, w.day_number, w.phase_id,
             (select count(*)::int from workout_exercises we where we.workout_id = w.id) as exercise_count,
@@ -3913,6 +3936,7 @@ async function getWorkoutPreview(viewer: Viewer, url: URL) {
       id: workout.id,
       name: workout.name,
       focus: workout.focus,
+      instruction: workout.instruction ?? "",
     },
     exercises: await withMoveNotes(
       clientId,

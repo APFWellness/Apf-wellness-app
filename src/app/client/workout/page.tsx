@@ -306,7 +306,7 @@ function WorkoutPreview({
   const trainerPreview = me?.viewer.kind !== "client";
   const activeClientId = clientId || me?.prefs.active_client_id || "";
   const canSubstitute = me?.viewer.kind === "client" || me?.viewer.kind === "trainer";
-  const [preview, setPreview] = useState<{ workout: { id: string; name: string; focus: string }; exercises: Move[] } | null>(null);
+  const [preview, setPreview] = useState<{ workout: { id: string; name: string; focus: string; instruction?: string }; exercises: Move[] } | null>(null);
   const [error, setError] = useState("");
   const [substituteMove, setSubstituteMove] = useState<Move | null>(null);
   const [pendingChoice, setPendingChoice] = useState<{ exercise_id?: string; custom_name?: string; name?: string } | null>(null);
@@ -317,7 +317,7 @@ function WorkoutPreview({
     if (!activeClientId) return;
     setPreview(null);
     setError("");
-    void api<{ workout: { id: string; name: string; focus: string }; exercises: Move[] }>(
+    void api<{ workout: { id: string; name: string; focus: string; instruction?: string }; exercises: Move[] }>(
       `/api/workout-preview?clientId=${activeClientId}&workoutId=${workoutId}`,
     )
       .then(setPreview)
@@ -394,6 +394,7 @@ function WorkoutPreview({
         <h1 className="display text-3xl">{preview.workout.name}</h1>
         <p className="text-sm text-muted">{preview.exercises.length} exercises</p>
         {preview.workout.focus ? <p className="mt-1 text-sm">{preview.workout.focus}</p> : null}
+        {preview.workout.instruction ? <p className="mt-2 text-sm">{preview.workout.instruction}</p> : null}
         <p className="mt-2 text-sm text-muted">Swap any move before you start. Substitutions carry into the session.</p>
       </div>
       <Link className="btn btn-blush w-full" href={startHref} onClick={() => void unlockRestAudio()}>
