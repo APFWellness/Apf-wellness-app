@@ -1,4 +1,5 @@
 import { requireViewer, notFound } from "@/lib/auth";
+import { trainerCanSeeClient } from "@/lib/client-access";
 import { sqlOne } from "@/lib/db";
 import { isInlineMediaType, safeDownloadName } from "@/lib/media";
 import { ensureScope } from "@/lib/scope";
@@ -39,10 +40,27 @@ async function readMedia(request: Request, context: { params: Promise<{ id: stri
                select 1 from progress_photos p
                where p.media_id = m.id and p.client_id = $3
              )
+             or exists (
+               select 1 from clients c
+               where c.avatar_media_id = m.id and c.scope = m.scope
+             )
            )`,
         [id, viewer.scope, client!.client_id],
       );
   if (!row) return notFound("Media not found");
+  if (trainer) {
+    const photo = await sqlOne<{ assigned_trainer_id: string | null }>(
+      `select c.assigned_trainer_id
+       from progress_photos p
+       join clients c on c.id = p.client_id
+       where p.media_id = $1 and c.scope = $2
+       limit 1`,
+      [id, viewer.scope],
+    );
+    if (photo && !trainerCanSeeClient({ kind: "trainer", role: trainer.role, sub: trainer.id }, photo)) {
+      return Response.json({ error: "You cannot access this client" }, { status: 403 });
+    }
+  }
   const bytes = row.bytes instanceof Uint8Array ? row.bytes : new Uint8Array(row.bytes);
   const inline = isInlineMediaType(row.mime);
   return new Response(Buffer.from(bytes), {

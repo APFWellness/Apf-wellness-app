@@ -3,10 +3,16 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Suspense } from "react";
 import { useSession } from "./session";
+import { MessageAlerts, useUnreadCount } from "./message-alerts";
+import { RestAwayBanner } from "./rest-session";
+import { CheckInReminder } from "./check-in-reminder";
+import { NotificationPermissionPrompt } from "./notification-toggle";
 
 const coachLinks = [
   { href: "/coach", label: "Roster" },
+  { href: "/coach/check-ins", label: "Check-ins" },
   { href: "/coach/programs", label: "Programs" },
   { href: "/coach/exercises", label: "Library" },
   { href: "/coach/messages", label: "Messages" },
@@ -16,9 +22,11 @@ const coachLinks = [
 
 const clientLinks = [
   { href: "/client", label: "Today" },
-  { href: "/client/workout", label: "Workout" },
-  { href: "/client/nutrition", label: "Food" },
+  { href: "/client/workout", label: "Workouts" },
+  { href: "/client/schedule", label: "Schedule" },
+  { href: "/client/nutrition", label: "Nutrition" },
   { href: "/client/progress", label: "Progress" },
+  { href: "/client/profile", label: "Profile" },
   { href: "/client/messages", label: "Chat" },
 ];
 
@@ -26,9 +34,10 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { me, error, signedOut, ready, setView, setClient, signOut } = useSession();
+  const unread = useUnreadCount();
   const standaloneClient = me?.viewer.kind === "client" || me?.viewer.role === "Client";
   const clientMode = standaloneClient || pathname.startsWith("/client") || (pathname === "/store" && me?.prefs.view_mode === "client");
-  const isAdmin = me?.viewer.kind !== "client" && me?.viewer.role === "Admin";
+  const isAdmin = me?.viewer.kind !== "client" && (me?.viewer.role === "Admin" || me?.viewer.role === "Manager");
   const links = clientMode ? clientLinks : coachLinks.filter((link) => link.href !== "/coach/access" || isAdmin);
   const publicAuth = pathname === "/login" || pathname === "/setup";
 
@@ -53,7 +62,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-cream text-ink">
-      <header className="sticky top-0 z-30 border-b border-[#2a2a2a] bg-charcoal text-white">
+      <header id="app-header" className="sticky top-0 z-30 border-b border-[#2a2a2a] bg-charcoal text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link href={clientMode ? "/client" : "/coach"} className="min-w-0">
             <p className="display text-lg leading-none">APF Wellness</p>
@@ -128,6 +137,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
                   className={`tap rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-white text-charcoal" : "text-white/80"}`}
                 >
                   {link.label}
+                  {(link.href === "/coach/messages" || link.href === "/client/messages") && unread > 0 ? ` · ${unread}` : ""}
                 </Link>
               );
             })}
@@ -136,6 +146,14 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       </header>
 
       {error && <p className="px-4 py-3 text-sm text-[#9b2c2c]">{error}</p>}
+      <Suspense fallback={null}>
+        <MessageAlerts />
+      </Suspense>
+      <Suspense fallback={null}>
+        <RestAwayBanner />
+      </Suspense>
+      <CheckInReminder />
+      <NotificationPermissionPrompt />
 
       <div className={`mx-auto flex max-w-6xl ${clientMode ? "" : "md:gap-6"}`}>
         {!clientMode && (
@@ -145,6 +163,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
               {links.map((link) => (
                 <Link key={link.href} href={link.href} className="tap rounded-2xl px-3 py-3 font-bold hover:bg-white">
                   {link.label}
+                  {link.href === "/coach/messages" && unread > 0 ? ` · ${unread}` : ""}
                 </Link>
               ))}
             </div>
@@ -156,7 +175,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur ${clientMode ? "" : "md:hidden"}`}>
-        <div className={`mx-auto grid max-w-6xl px-1 pb-[env(safe-area-inset-bottom)] ${links.length > 5 ? "grid-cols-3" : "grid-cols-5"}`}>
+        <div className={`mx-auto grid max-w-6xl px-1 pb-[env(safe-area-inset-bottom)] ${links.length > 6 ? "grid-cols-4" : links.length > 5 ? "grid-cols-3" : "grid-cols-5"}`}>
           {links.map((link) => {
             const active = pathname === link.href || (link.href !== "/client" && link.href !== "/coach" && pathname.startsWith(link.href));
             return (
@@ -167,6 +186,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
               >
                 <span className={`mb-1 h-1.5 w-1.5 rounded-full ${active ? "bg-blush" : "bg-transparent"}`} />
                 {link.label}
+                {(link.href === "/coach/messages" || link.href === "/client/messages") && unread > 0 ? (
+                  <span className="mt-0.5 rounded-full bg-blush px-1.5 text-[10px] text-charcoal">{unread}</span>
+                ) : null}
               </Link>
             );
           })}

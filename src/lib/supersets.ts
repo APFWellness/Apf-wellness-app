@@ -8,6 +8,12 @@ export function groupLabel(tag: string | null | undefined): string {
   return tag;
 }
 
+export function groupRestSeconds(tag: string | null | undefined, fallback = 0): number {
+  const match = String(tag ?? "").match(/rest\s+(\d+)\s*sec/i);
+  if (match) return Number(match[1]);
+  return fallback;
+}
+
 export function groupedRuns<T extends { group_tag?: string | null }>(items: T[]): { tag: string | null; items: T[] }[] {
   const runs: { tag: string | null; items: T[] }[] = [];
   for (const item of items) {

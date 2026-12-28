@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 
 export type Me = {
   viewer: { name: string; email: string; simulated: boolean; role?: string; kind?: "trainer" | "client" };
-  prefs: { view_mode: "coach" | "client"; active_client_id: string | null };
+  prefs: { view_mode: "coach" | "client"; active_client_id: string | null; rest_timer_sound?: string };
   clients: { id: string; name: string }[];
   today: string;
   signed_out?: boolean;
