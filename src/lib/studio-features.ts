@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { badRequest, json, notFound, type Viewer } from "@/lib/auth";
 import { sql, sqlOne } from "@/lib/db";
-import { addDays, dateOnly, studioToday } from "@/lib/dates";
+import { addDays, dateOnly, startOfWeek, studioToday } from "@/lib/dates";
 import { trainerCanSeeClient } from "@/lib/client-access";
 import { competitionPlan, epleyOneRm, liftFromName, workingWeight, warmupSets, percentFromLoad } from "@/lib/powerlifting";
 import { weightInPounds } from "@/lib/lift-weight";
@@ -346,16 +346,16 @@ async function copyProgramForClient(programId: string, scope: string) {
   }
   const habits = await sql<Record<string, unknown>>("select * from program_habits where program_id = $1", [programId]);
   for (const habit of habits) {
-    await sql("insert into program_habits (id, program_id, name, target, notes) values ($1,$2,$3,$4,$5)", [
-      randomUUID(), id, habit.name, habit.target ?? "", habit.notes ?? "",
+    await sql("insert into program_habits (id, program_id, name, target, notes, week_number, weekday) values ($1,$2,$3,$4,$5,$6,$7)", [
+      randomUUID(), id, habit.name, habit.target ?? "", habit.notes ?? "", habit.week_number ?? null, habit.weekday ?? null,
     ]);
   }
   return id;
 }
 
 async function applyProgramHabits(clientId: string, programId: string, startsOn: string, endsOn: string) {
-  const habits = await sql<{ name: string; target: string; notes: string }>(
-    "select name, target, notes from program_habits where program_id = $1",
+  const habits = await sql<{ name: string; target: string; notes: string; week_number: number | null; weekday: number | null }>(
+    "select name, target, notes, week_number, weekday from program_habits where program_id = $1",
     [programId],
   );
   for (const habit of habits) {
@@ -364,10 +364,13 @@ async function applyProgramHabits(clientId: string, programId: string, startsOn:
       [clientId, habit.name],
     );
     if (exists) continue;
+    const dated = habit.week_number && habit.weekday
+      ? addDays(startOfWeek(startsOn), (Number(habit.week_number) - 1) * 7 + (Number(habit.weekday) - 1))
+      : null;
     await sql(
       `insert into habits (id, client_id, name, sort_order, notes, target, starts_on, ends_on, repeat_mode)
-       values ($1,$2,$3,99,$4,$5,$6,$7,'daily')`,
-      [randomUUID(), clientId, habit.name, habit.notes, habit.target, startsOn, endsOn],
+       values ($1,$2,$3,99,$4,$5,$6,$7,$8)`,
+      [randomUUID(), clientId, habit.name, habit.notes, habit.target, dated ?? startsOn, dated ?? endsOn, dated ? "once" : "daily"],
     );
   }
 }

@@ -4191,7 +4191,7 @@ async function revertPreviewExercise(viewer: Viewer, body: Record<string, unknow
 
 async function getSession(viewer: Viewer, sessionId: string) {
   const session = await sqlOne<Record<string, unknown>>(
-    `select s.*, w.name as workout_name, w.focus, w.week_number, w.day_number, c.name as client_name
+    `select s.*, w.name as workout_name, w.focus, w.instruction, w.week_number, w.day_number, c.name as client_name
      from workout_sessions s
      join workouts w on w.id = s.workout_id
      join clients c on c.id = s.client_id

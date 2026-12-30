@@ -70,7 +70,7 @@ type Move = {
 type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: string | number | null; weight_unit?: string | null; reps: number | null; completed: boolean; duration_seconds?: number | null; speed?: string; resistance?: string };
 type SetDraft = { weight: string; reps: string; unit: WeightUnit; duration?: string; speed?: string; resistance?: string };
 type SessionPayload = {
-  session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string };
+  session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string; instruction?: string };
   previous_note?: string;
   exercises: Move[];
   logs: Log[];
@@ -765,6 +765,7 @@ function WorkoutPlayer({
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Workout player</p>
             <h1 className="display text-3xl">{payload.session.workout_name}</h1>
             <p className="text-sm text-muted">{payload.exercises.length} exercises</p>
+            {payload.session.instruction ? <p className="mt-2 text-sm">{payload.session.instruction}</p> : null}
           </div>
           <p className="pt-1 text-sm font-bold text-muted" aria-live="polite">
             {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
