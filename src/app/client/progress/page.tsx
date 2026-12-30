@@ -9,6 +9,8 @@ import { PhotoGallery } from "@/components/photo-gallery";
 import { api } from "@/lib/api";
 import { CheckInHistory } from "@/components/check-in-history";
 import { WorkoutMilestones } from "@/components/workout-milestones";
+import { ClientGoals } from "@/components/client-goals";
+import { LiftGuidance } from "@/components/lift-guidance";
 
 type Photo = ProgressPhoto;
 
@@ -54,6 +56,8 @@ export default function ProgressPage() {
     <div className="space-y-4">
       <h1 className="display text-4xl">Progress</h1>
       <WorkoutMilestones clientId={clientId} />
+      <ClientGoals clientId={clientId} />
+      <LiftGuidance clientId={clientId} />
       <BodyStatsPanel clientId={clientId} />
       {me?.viewer.kind === "client" && <CheckInHistory clientId={clientId} />}
       {me?.viewer.kind === "client" && <CustomMeasurements />}

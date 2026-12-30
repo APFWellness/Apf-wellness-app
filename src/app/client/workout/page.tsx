@@ -14,6 +14,8 @@ import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
 import { inferWeightUnit, numericLiftWeight, type WeightUnit } from "@/lib/lift-weight";
+import { ExerciseHistory } from "@/components/exercise-history";
+import { LiftGuidance } from "@/components/lift-guidance";
 import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
 import { unlockRestAudio } from "@/lib/rest-audio";
@@ -62,9 +64,11 @@ type Move = {
   is_finisher?: boolean;
   last_time?: LastTime | null;
   move_note?: string;
+  tracking?: string;
+  target_load?: string;
 };
-type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: string | number | null; weight_unit?: string | null; reps: number | null; completed: boolean };
-type SetDraft = { weight: string; reps: string; unit: WeightUnit };
+type Log = { workout_exercise_id: string; exercise_id?: string; set_number: number; weight: string | number | null; weight_unit?: string | null; reps: number | null; completed: boolean; duration_seconds?: number | null; speed?: string; resistance?: string };
+type SetDraft = { weight: string; reps: string; unit: WeightUnit; duration?: string; speed?: string; resistance?: string };
 type SessionPayload = {
   session: { id: string; status: string; workout_name: string; notes?: string; started_at?: string };
   previous_note?: string;
@@ -98,6 +102,7 @@ type WorkoutListPayload = {
   phase: { id: string; name: string; starts_on: string | null; ends_on: string | null; note: string } | null;
   workouts: PhaseWorkout[];
   client_workouts?: (PhaseWorkout & { scheduled_on?: string | null; source?: string })[];
+  active_session?: { id: string; workout_id: string; workout_name: string } | null;
 };
 
 export default function WorkoutPage() {
@@ -183,6 +188,15 @@ function WorkoutList() {
         </p>
         {data.phase?.note ? <p className="mt-1 text-sm text-muted">{data.phase.note}</p> : null}
       </div>
+      {clientId ? <LiftGuidance clientId={clientId} /> : null}
+      {data.active_session ? (
+        <section className="card space-y-2 p-4">
+          <p className="text-sm">Continue workout shows only the session already in progress.</p>
+          <Link className="btn btn-blush w-full" href={`/client/workout?workoutId=${data.active_session.workout_id}&start=1${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}>
+            Continue {data.active_session.workout_name}
+          </Link>
+        </section>
+      ) : null}
       {clientId ? <AddWorkoutButton clientId={clientId} from="/client/workout" onSaved={() => void load()} /> : null}
       {(data.client_workouts ?? []).length > 0 && (
         <section className="space-y-3">
@@ -244,8 +258,18 @@ function WorkoutList() {
               }
               onClick={() => void unlockRestAudio()}
             >
-              {workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Open Workout"}
+              {data.active_session && data.active_session.workout_id !== workout.id
+                ? "View workout"
+                : workout.session_status === "in_progress" ? "Continue Workout" : workout.session_status === "completed" ? "Edit Workout" : "Open Workout"}
             </Link>
+            {data.active_session && data.active_session.workout_id !== workout.id ? (
+              <p className="text-sm text-muted">
+                {data.active_session.workout_name} is in progress. You can view this workout, but you cannot start it yet.{" "}
+                <Link className="font-bold underline" href={`/client/workout?workoutId=${data.active_session.workout_id}&start=1${clientId ? `&clientId=${clientId}` : ""}&from=/client/workout`}>
+                  Return to the active workout
+                </Link>
+              </p>
+            ) : null}
             {workout.session_status === "completed" ? (
               <Link
                 className="btn btn-ghost w-full"
@@ -598,6 +622,9 @@ function WorkoutPlayer({
       <div className="space-y-3">
         {back}
         <p className="card p-5">{error}</p>
+        <Link className="btn btn-blush w-full" href={`/client/workout?workoutId=${workoutId}&clientId=${activeClientId}&from=/client/workout`}>
+          View this workout
+        </Link>
       </div>
     );
   }
@@ -615,6 +642,9 @@ function WorkoutPlayer({
           weight: draft.weight,
           weight_unit: draft.unit,
           reps: draft.reps,
+          duration_seconds: draft.duration,
+          speed: draft.speed,
+          resistance: draft.resistance,
           completed: completed ?? Boolean(draft.weight.trim() && draft.reps.trim()),
         }),
       });
@@ -755,6 +785,7 @@ function WorkoutPlayer({
         onReset={() => rest.reset()}
       />
 
+      {activeClientId ? <LiftGuidance clientId={activeClientId} workoutId={workoutId} /> : null}
       {groupedRuns(payload.exercises).map((run, runIndex) => {
         const setCountFor = (move: Move) =>
           Math.max(move.sets, extraSets[move.id] ?? 0, ...payload.logs.filter((log) => log.workout_exercise_id === move.id).map((log) => log.set_number), 0);
@@ -767,6 +798,36 @@ function WorkoutPlayer({
             reps: logged?.reps?.toString() ?? "",
             unit: inferWeightUnit(logged?.weight, logged?.weight_unit),
           };
+          if (move.tracking === "cardio") {
+            const cardio = drafts[key] ?? {
+              weight: "",
+              reps: "",
+              unit: "lb" as WeightUnit,
+              duration: logged?.duration_seconds == null ? "" : String(logged.duration_seconds),
+              speed: logged?.speed ?? "",
+              resistance: logged?.resistance ?? "",
+            };
+            return (
+              <div key={`${move.id}-${setNumber}`} className="grid gap-2 sm:grid-cols-4 sm:items-center">
+                <span className="font-bold">{heading ?? `Set ${setNumber}`}</span>
+                <input className="field" placeholder="Time (sec)" value={cardio.duration ?? ""} onChange={(e) => {
+                  const next = { ...cardio, duration: e.target.value };
+                  setDrafts({ ...drafts, [key]: next });
+                  queueSetSave(move, setNumber, next);
+                }} />
+                <input className="field" placeholder="Speed" value={cardio.speed ?? ""} onChange={(e) => {
+                  const next = { ...cardio, speed: e.target.value };
+                  setDrafts({ ...drafts, [key]: next });
+                  queueSetSave(move, setNumber, next);
+                }} />
+                <input className="field" placeholder="Resistance" value={cardio.resistance ?? ""} onChange={(e) => {
+                  const next = { ...cardio, resistance: e.target.value };
+                  setDrafts({ ...drafts, [key]: next });
+                  queueSetSave(move, setNumber, next);
+                }} />
+              </div>
+            );
+          }
           return (
             <div key={`${move.id}-${setNumber}`} className="grid grid-cols-1 gap-2 sm:grid-cols-[6.5rem_9rem_1fr_minmax(11rem,1.3fr)] sm:items-center">
               <span>
@@ -795,10 +856,10 @@ function WorkoutPlayer({
                 <span className="weight-entry">
                   <input
                     className="field"
-                    type={draft.unit === "band" ? "text" : "number"}
-                    inputMode={draft.unit === "band" ? "text" : "decimal"}
-                    step={draft.unit === "band" ? undefined : "any"}
-                    placeholder={draft.unit === "band" ? "Band" : "Weight"}
+                    type={draft.unit === "other" ? "text" : "number"}
+                    inputMode={draft.unit === "other" ? "text" : "decimal"}
+                    step={draft.unit === "other" ? undefined : "any"}
+                    placeholder={draft.unit === "other" ? "Other" : "Weight"}
                     aria-label={`${move.exercise_name} set ${setNumber} weight`}
                     value={draft.weight}
                     onChange={(e) => {
@@ -814,15 +875,23 @@ function WorkoutPlayer({
                     value={draft.unit}
                     onChange={(e) => {
                       const unit = inferWeightUnit(draft.weight, e.target.value);
-                      const weight = unit === "band" || numericLiftWeight(draft.weight) != null ? draft.weight : "";
+                      const weight = unit === "other" || numericLiftWeight(draft.weight) != null ? draft.weight : "";
                       const next = { ...draft, unit, weight };
-                      setDrafts({ ...drafts, [key]: next });
+                      const updated = { ...drafts, [key]: next };
+                      const total = Math.max(move.sets, extraSets[move.id] ?? 0);
+                      for (let later = setNumber + 1; later <= total; later += 1) {
+                        const laterKey = `${move.id}-${later}`;
+                        const laterDraft = updated[laterKey] ?? drafts[laterKey] ?? { weight: "", reps: "", unit };
+                        updated[laterKey] = { ...laterDraft, unit, weight: unit === "other" || numericLiftWeight(laterDraft.weight) != null ? laterDraft.weight : "" };
+                        queueSetSave(move, later, updated[laterKey], true);
+                      }
+                      setDrafts(updated);
                       queueSetSave(move, setNumber, next, true);
                     }}
                   >
                     <option value="lb">lb</option>
                     <option value="kg">kg</option>
-                    <option value="band">band</option>
+                    <option value="other">other</option>
                   </select>
                 </span>
               </label>
@@ -854,6 +923,7 @@ function WorkoutPlayer({
                 trainer={trainerPreview}
                 cues={move.cues}
               />
+              {activeClientId ? <ExerciseHistory clientId={activeClientId} exerciseId={move.exercise_id ?? undefined} name={move.exercise_name} /> : null}
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="display text-3xl">{move.exercise_name}</h2>

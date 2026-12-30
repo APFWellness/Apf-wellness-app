@@ -27,8 +27,20 @@ export function servingBasis(food: ServingBasis) {
   const qty = Number(food.serving_qty) || 1;
   const unit = (food.serving_unit || "serving").toLowerCase();
   const grams = positive(food.serving_grams) ?? gramsFrom(qty, unit);
-  const ml = positive(food.serving_ml) ?? mlFrom(qty, unit) ?? grams;
+  const ml = positive(food.serving_ml) ?? mlFrom(qty, unit);
   return { grams, ml };
+}
+
+export function unitConvertible(unit: string, food: ServingBasis) {
+  if (!unit || unit === "serving") return true;
+  const basis = servingBasis(food);
+  if (GRAMS[unit]) return basis.grams != null;
+  if (ML[unit]) return basis.ml != null;
+  return false;
+}
+
+export function availableUnits(food: ServingBasis): AmountUnit[] {
+  return AMOUNT_UNITS.filter((unit) => unitConvertible(unit, food));
 }
 
 export function servingMultiplier(amount: number, unit: string, food: ServingBasis) {
@@ -37,7 +49,7 @@ export function servingMultiplier(amount: number, unit: string, food: ServingBas
   const basis = servingBasis(food);
   if (GRAMS[unit] && basis.grams) return (safeAmount * GRAMS[unit]) / basis.grams;
   if (ML[unit] && basis.ml) return (safeAmount * ML[unit]) / basis.ml;
-  return safeAmount;
+  return 0;
 }
 
 export function unitLabel(unit: string, food: ServingBasis) {

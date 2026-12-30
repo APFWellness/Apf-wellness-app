@@ -14,6 +14,7 @@ import { ClientProfileForm } from "@/components/client-profile";
 import { CheckInHistory } from "@/components/check-in-history";
 import { ClientAccessCard } from "@/components/client-access-card";
 import { TrainerMeasurementsPanel } from "@/components/trainer-measurements-panel";
+import { ClientGoals } from "@/components/client-goals";
 import { api } from "@/lib/api";
 
 type ClientDetail = {
@@ -209,6 +210,8 @@ export default function CoachClientPage() {
       {tab === "workouts" && <WeekSchedule clientId={params.id} canManageCheckIns />}
       {tab === "calendar" && <MonthCalendar clientId={params.id} />}
       {tab === "checkins" && <CheckInHistory clientId={params.id} />}
+      {tab === "checkins" && <CheckInNoteHistory clientId={params.id} />}
+      {tab === "progress" && <ClientGoals clientId={params.id} />}
       {tab === "workouts" && (
         <div className="card divide-y divide-line">
           {detail.sessions.length === 0 && !(detail.client_cardio ?? []).length && <p className="p-4 text-muted">No sessions logged yet.</p>}
@@ -248,11 +251,43 @@ export default function CoachClientPage() {
       {tab === "trainer-measurements" && <TrainerMeasurementsPanel clientId={params.id} />}
       {tab === "progress" && (
         <div className="space-y-4">
+          <ClientGoals clientId={params.id} />
           <BodyStatsPanel clientId={params.id} />
           <PhotoCompare photos={photos} />
           <PhotoGallery photos={photos} />
         </div>
       )}
+      <ProgramEndingNotice clientId={params.id} />
     </div>
   );
+}
+
+function CheckInNoteHistory({ clientId }: { clientId: string }) {
+  const [rows, setRows] = useState<{ id: string; scheduled_on: string; title: string; notes: string; done: boolean }[]>([]);
+  useEffect(() => {
+    void api<typeof rows>(`/api/check-in-notes?clientId=${clientId}`).then(setRows).catch(() => setRows([]));
+  }, [clientId]);
+  return (
+    <section className="card space-y-2 p-4">
+      <h2 className="display text-2xl">Check-in notes</h2>
+      {rows.length === 0 ? <p className="text-sm text-muted">No trainer notes yet.</p> : null}
+      {rows.map((row) => (
+        <article key={row.id} className="rounded-2xl bg-cream p-3 text-sm">
+          <p className="font-bold">{row.scheduled_on} · {row.title}{row.done ? " · Done" : ""}</p>
+          <p>{row.notes}</p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function ProgramEndingNotice({ clientId }: { clientId: string }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    void api<{ ending_soon: boolean }>(`/api/subscriptions?clientId=${clientId}`)
+      .then((data) => setShow(Boolean(data.ending_soon)))
+      .catch(() => setShow(false));
+  }, [clientId]);
+  if (!show) return null;
+  return <p className="card p-4 text-sm">This client has 7 days or less left in the current program, and no new program is lined up.</p>;
 }

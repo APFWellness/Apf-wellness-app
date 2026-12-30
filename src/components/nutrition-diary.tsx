@@ -15,7 +15,7 @@ import type { SuggestMacro } from "@/lib/food-suggestions";
 import { MICRO_FIELDS, readMicros, scaleMicros, type MicroField } from "@/lib/micros";
 
 import { MEALS, normalizeMeal } from "@/lib/meals";
-import { AMOUNT_UNITS, formatLoggedAmount, servingBasis, servingMultiplier, unitLabel } from "@/lib/servings";
+import { AMOUNT_UNITS, availableUnits, formatLoggedAmount, servingBasis, servingMultiplier, unitLabel } from "@/lib/servings";
 import { studioToday } from "@/lib/dates";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -719,7 +719,7 @@ function EditFoodDialog({
           <label className="text-sm font-bold">
             Unit
             <select className="field mt-1" value={unit} onChange={(e) => setUnit(e.target.value as (typeof AMOUNT_UNITS)[number])}>
-              {AMOUNT_UNITS.map((item) => (
+              {availableUnits(basisFood).map((item) => (
                 <option key={item} value={item}>{unitLabel(item, basisFood)}</option>
               ))}
             </select>
@@ -794,6 +794,10 @@ function AddFoodModal({
   const [selected, setSelected] = useState<FoodHit | null>(null);
   const [servings, setServings] = useState("1");
   const [unit, setUnit] = useState<(typeof AMOUNT_UNITS)[number]>("serving");
+  useEffect(() => {
+    setUnit("serving");
+    setServings("1");
+  }, [selected?.id, selected?.name]);
   const [quick, setQuick] = useState({
     name: "",
     calories: "",
@@ -1159,7 +1163,7 @@ function AddFoodModal({
                   <label className="text-sm font-bold">
                     Unit
                     <select className="field mt-1" value={unit} onChange={(e) => setUnit(e.target.value as (typeof AMOUNT_UNITS)[number])}>
-                      {AMOUNT_UNITS.map((item) => (
+                      {availableUnits(selected).map((item) => (
                         <option key={item} value={item}>{unitLabel(item, selected)}</option>
                       ))}
                     </select>
