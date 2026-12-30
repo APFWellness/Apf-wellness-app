@@ -102,7 +102,7 @@ function addSet(stats: SessionStats, weight: string | null, unit: string | null,
   const count = repsOf(reps);
   if (pounds == null || count == null) return;
   const resolved = inferWeightUnit(weight, unit);
-  if (resolved === "band") return;
+  if (resolved === "other") return;
   const logged = numericLiftWeight(weight);
   if (stats.maxWeightLb == null || pounds > stats.maxWeightLb) {
     stats.maxWeightLb = pounds;

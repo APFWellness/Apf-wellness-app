@@ -196,7 +196,7 @@ export default function CoachRosterPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="display text-2xl">{client.name}</h2>
+                  <Link href={`/coach/clients/${client.id}`} className="display text-2xl">{client.name}</Link>
                   {client.status === "inactive" ? <span className="chip bg-cream">Inactive</span> : null}
                   <Link
                     className="btn btn-ghost min-h-11 px-3 text-sm"
@@ -232,7 +232,8 @@ export default function CoachRosterPage() {
             ) : null}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=workouts`}>Workouts</Link>
-              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=food`}>Food log</Link>
+              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=food`}>Nutrition</Link>
+              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=calendar`}>Schedule</Link>
               <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=stats`}>Body stats</Link>
               <Link className="btn btn-ghost" href={`/coach/messages?client=${client.id}`}>Messages</Link>
             </div>

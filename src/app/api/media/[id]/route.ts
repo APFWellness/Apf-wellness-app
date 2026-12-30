@@ -42,7 +42,14 @@ async function readMedia(request: Request, context: { params: Promise<{ id: stri
              )
              or exists (
                select 1 from clients c
+               where c.avatar_media_id = m.id and c.scope = m.scope and c.id = $3
+             )
+             or exists (
+               select 1 from client_friendships f
+               join clients c on c.id = case when f.requester_id = $3 then f.addressee_id else f.requester_id end
                where c.avatar_media_id = m.id and c.scope = m.scope
+                 and f.status = 'accepted'
+                 and (f.requester_id = $3 or f.addressee_id = $3)
              )
            )`,
         [id, viewer.scope, client!.client_id],

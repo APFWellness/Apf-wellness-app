@@ -1,4 +1,4 @@
-export type WeightUnit = "lb" | "kg" | "band";
+export type WeightUnit = "lb" | "kg" | "other";
 
 export const KG_TO_LB = 2.2046226218;
 
@@ -16,19 +16,20 @@ export function numericLiftWeight(value: unknown): number | null {
 }
 
 export function isWeightUnit(value: unknown): value is WeightUnit {
-  return value === "lb" || value === "kg" || value === "band";
+  return value === "lb" || value === "kg" || value === "other";
 }
 
 export function inferWeightUnit(weight: unknown, unit?: unknown): WeightUnit {
+  if (unit === "band") return "other";
   if (isWeightUnit(unit)) return unit;
   const text = normalizeLiftWeight(weight);
   if (!text || numericLiftWeight(text) != null) return "lb";
-  return "band";
+  return "other";
 }
 
 export function weightInPounds(weight: unknown, unit?: unknown): number | null {
   const resolved = inferWeightUnit(weight, unit);
-  if (resolved === "band") return null;
+  if (resolved === "other") return null;
   const amount = numericLiftWeight(weight);
   if (amount == null) return null;
   return resolved === "kg" ? amount * KG_TO_LB : amount;
@@ -38,11 +39,7 @@ export function formatLiftWeight(value: unknown, unit?: unknown): string {
   const text = normalizeLiftWeight(value);
   if (!text) return "—";
   const resolved = inferWeightUnit(text, unit);
-  if (resolved === "band") {
-    if (!isWeightUnit(unit)) return text;
-    if (/\bbands?\b/i.test(text)) return text;
-    return `${text} band`;
-  }
+  if (resolved === "other") return text;
   const numeric = numericLiftWeight(text);
   if (numeric == null) return text;
   return `${numeric} ${resolved}`;
@@ -51,4 +48,20 @@ export function formatLiftWeight(value: unknown, unit?: unknown): string {
 export function formatLoggedSet(reps: unknown, weight: unknown, unit?: unknown): string {
   const repsText = reps == null || String(reps).trim() === "" ? "—" : String(reps).trim();
   return `${repsText} × ${formatLiftWeight(weight, unit)}`;
+}
+
+export function formatCardioSet(log: {
+  duration_seconds?: unknown;
+  speed?: unknown;
+  resistance?: unknown;
+}): string {
+  const seconds = Number(log.duration_seconds);
+  const time = Number.isFinite(seconds) && seconds > 0
+    ? seconds >= 60
+      ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`
+      : `${Math.round(seconds)} sec`
+    : "—";
+  const speed = String(log.speed ?? "").trim() || "—";
+  const resistance = String(log.resistance ?? "").trim() || "—";
+  return `${time} · speed ${speed} · resistance ${resistance}`;
 }

@@ -184,6 +184,11 @@ export default function ProgramBuilderPage() {
   const [data, setData] = useState<ProgramPayload | null>(null);
   const [phaseId, setPhaseId] = useState("");
   const [week, setWeek] = useState(1);
+  const [openWorkout, setOpenWorkout] = useState("");
+  const [subscribeNote, setSubscribeNote] = useState("");
+  const [lengthUnit, setLengthUnit] = useState("weeks");
+  const [lengthValue, setLengthValue] = useState("4");
+  const [customEnd, setCustomEnd] = useState("");
   const [library, setLibrary] = useState<Exercise[]>([]);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [clientId, setClientId] = useState("");
@@ -206,6 +211,7 @@ export default function ProgramBuilderPage() {
   async function load() {
     const payload = await api<ProgramPayload>(`/api/programs/${params.id}`);
     setData(payload);
+    setLengthValue(String(payload.program.duration_weeks || 4));
     const current = payload.program.current_phase_id || payload.phases[0]?.id || "";
     setPhaseId((value) => value || current);
     if (!opened.current) {
@@ -445,6 +451,50 @@ export default function ProgramBuilderPage() {
           Assign
         </button>
       </div>
+      <div className="card grid gap-2 p-4">
+        <p className="text-sm font-bold">Subscribe client</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <select className="field" value={lengthUnit} onChange={(e) => setLengthUnit(e.target.value)}>
+            <option value="weeks">Weeks</option>
+            <option value="months">Months</option>
+            <option value="custom">Custom end date</option>
+          </select>
+          {lengthUnit === "custom" ? (
+            <input className="field" type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+          ) : (
+            <input className="field" value={lengthValue} onChange={(e) => setLengthValue(e.target.value)} />
+          )}
+          <button
+            className="btn btn-blush"
+            type="button"
+            onClick={() => {
+              const body = {
+                client_id: clientId,
+                length: Number(lengthValue) || (data?.program.duration_weeks ?? 4),
+                length_unit: lengthUnit === "custom" ? "weeks" : lengthUnit,
+                ends_on: lengthUnit === "custom" ? customEnd : undefined,
+              };
+              void api(`/api/programs/${params.id}/subscribe`, { method: "POST", body: JSON.stringify(body) })
+                .then(() => setSubscribeNote("Client subscribed."))
+                .catch(async (err: Error) => {
+                  if (!err.message.includes("overlaps")) {
+                    setSubscribeNote(err.message);
+                    return;
+                  }
+                  if (window.confirm(err.message)) {
+                    await api(`/api/programs/${params.id}/subscribe`, { method: "POST", body: JSON.stringify({ ...body, confirm_overlap: true }) });
+                    setSubscribeNote("Client subscribed.");
+                  } else {
+                    setSubscribeNote("Subscription cancelled.");
+                  }
+                });
+            }}
+          >
+            Subscribe
+          </button>
+        </div>
+        {subscribeNote ? <p className="text-sm">{subscribeNote}</p> : null}
+      </div>
       <p className="text-sm text-muted">
         {data.program.program_kind === "client"
           ? `Assigned: ${data.assigned.map((client) => client.name).join(", ") || "None yet"}`
@@ -553,10 +603,10 @@ export default function ProgramBuilderPage() {
       {weekWorkouts.map((workout) => (
         <section key={workout.id} className="card space-y-3 p-4">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <button className="text-left" type="button" onClick={() => setOpenWorkout((current) => current === workout.id ? "" : workout.id)}>
               <h2 className="display text-2xl">{workout.name}</h2>
               <p className="text-sm text-muted">{workout.weekday ? WEEKDAYS[workout.weekday - 1] : "Unscheduled"} · {workout.focus}</p>
-            </div>
+            </button>
             <div className="flex flex-wrap justify-end gap-2">
               <button
                 className="btn btn-ghost"
@@ -570,6 +620,7 @@ export default function ProgramBuilderPage() {
             </div>
           </div>
 
+          {openWorkout === workout.id ? <>
           <div className="flex flex-wrap gap-2">
             <button
               className="btn btn-primary"
@@ -689,6 +740,7 @@ export default function ProgramBuilderPage() {
               Add exercise
             </button>
           </div>
+          </> : null}
         </section>
       ))}
 

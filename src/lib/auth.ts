@@ -1,4 +1,4 @@
-import { requireIdentity } from "../../cursor/identity";
+import { getIdentity } from "../../cursor/identity";
 
 export type Viewer = {
   sub: string;
@@ -16,24 +16,37 @@ export type Viewer = {
 };
 
 export async function requireViewer(request: Request): Promise<Viewer | Response> {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
-  if (identity.kind !== "person" && identity.kind !== "key") {
-    return Response.json({ error: "unauthorized" }, { status: 401 });
+  const identity = await getIdentity(request);
+  if (identity.verified) {
+    if (identity.kind !== "person" && identity.kind !== "key") {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const appVisibility = identity.appVisibility;
+    const teamRole = identity.appVisibility === "team" ? identity.teamRole : undefined;
+    return {
+      sub: identity.sub,
+      name: identity.name || (identity.kind === "key" ? "Studio access" : "Studio team"),
+      email: identity.email,
+      simulated: identity.simulated,
+      scope: identity.stage === "preview" ? "preview" : "production",
+      identityKind: identity.kind,
+      appVisibility,
+      teamRole,
+      isOwner: isVerifiedOwner(identity),
+    };
   }
-  const appVisibility = identity.appVisibility;
-  const teamRole = identity.appVisibility === "team" ? identity.teamRole : undefined;
-  return {
-    sub: identity.sub,
-    name: identity.name || (identity.kind === "key" ? "Studio access" : "Studio team"),
-    email: identity.email,
-    simulated: identity.simulated,
-    scope: identity.stage === "preview" ? "preview" : "production",
-    identityKind: identity.kind,
-    appVisibility,
-    teamRole,
-    isOwner: isVerifiedOwner(identity),
-  };
+  // A public visitor has no Grok Bot identity. Studio data still requires the app session.
+  if (identity.reason === "missing_header") {
+    return {
+      sub: "anonymous",
+      name: "",
+      email: "",
+      simulated: false,
+      scope: "production",
+      isOwner: false,
+    };
+  }
+  return Response.json({ error: "unauthorized" }, { status: 401 });
 }
 
 const BUILTIN_OWNER_EMAILS = ["apfwellnesscenter@gmail.com"];

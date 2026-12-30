@@ -17,6 +17,8 @@ type CheckInItem = {
   repeat_mode: string;
   future_count?: number;
   completed: boolean;
+  trainer_done?: boolean;
+  trainer_notes?: string;
 };
 
 type CalendarPayload = {
@@ -184,8 +186,45 @@ export default function CoachCheckInCalendarPage() {
                   {item.title} · {formatStudioDate(item.scheduled_on)}
                   {item.repeat_mode === "once" ? " · One-time" : " · Repeating"}
                   {item.completed ? " · Form submitted" : ""}
+                  {item.trainer_done ? " · Done" : ""}
                 </p>
               </Link>
+              <label className="mt-2 flex items-center gap-2 text-sm font-bold">
+                <input
+                  type="checkbox"
+                  checked={Boolean(item.trainer_done)}
+                  onChange={(event) => {
+                    void api("/api/check-in-reviews", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        client_id: item.client_id,
+                        series_id: item.series_id,
+                        scheduled_on: item.scheduled_on,
+                        done: event.target.checked,
+                        notes: item.trainer_notes ?? "",
+                      }),
+                    }).then(() => load());
+                  }}
+                />
+                Mark done
+              </label>
+              <textarea
+                className="field mt-2 min-h-16"
+                placeholder="Trainer notes"
+                defaultValue={item.trainer_notes ?? ""}
+                onBlur={(event) => {
+                  void api("/api/check-in-reviews", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      client_id: item.client_id,
+                      series_id: item.series_id,
+                      scheduled_on: item.scheduled_on,
+                      done: Boolean(item.trainer_done),
+                      notes: event.target.value,
+                    }),
+                  });
+                }}
+              />
               <button
                 className="btn btn-ghost mt-2"
                 type="button"

@@ -40,6 +40,8 @@ export function ClientWorkoutDialog({
   const [distance, setDistance] = useState("");
   const [distanceUnit, setDistanceUnit] = useState<"mi" | "km">("mi");
   const [calories, setCalories] = useState("");
+  const [speed, setSpeed] = useState("");
+  const [resistance, setResistance] = useState("");
   const [notes, setNotes] = useState("");
   const [workoutName, setWorkoutName] = useState("");
   const [query, setQuery] = useState("");
@@ -87,6 +89,8 @@ export function ClientWorkoutDialog({
           distance,
           distance_unit: distanceUnit,
           calories,
+          speed,
+          resistance,
           notes,
           scheduled_on: date,
           completed,
@@ -172,8 +176,16 @@ export function ClientWorkoutDialog({
               <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </label>
             <label className="grid gap-1 text-sm font-bold">
-              Duration (minutes)
+              Time (minutes)
               <input className="field" type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
+            </label>
+            <label className="grid gap-1 text-sm font-bold">
+              Speed
+              <input className="field" value={speed} onChange={(e) => setSpeed(e.target.value)} />
+            </label>
+            <label className="grid gap-1 text-sm font-bold">
+              Resistance
+              <input className="field" value={resistance} onChange={(e) => setResistance(e.target.value)} />
             </label>
             <div className="grid grid-cols-[1fr_5.5rem] gap-2">
               <label className="grid gap-1 text-sm font-bold">

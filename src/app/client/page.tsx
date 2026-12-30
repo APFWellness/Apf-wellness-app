@@ -232,7 +232,8 @@ export default function ClientTodayPage() {
             });
           }}
         >
-          <input className="field" name="habit" placeholder="Habit name" />
+          <input className="field" name="habit" placeholder="Habit name" list="habit-library" />
+          <HabitLibraryList />
           <button className="btn btn-primary" type="submit">+ Add Habit</button>
         </form>
       </section>
@@ -399,5 +400,17 @@ function TodayMacros({
       )}
       <Link href="/client/nutrition" className="btn btn-ghost mt-4 w-full">Open nutrition diary</Link>
     </section>
+  );
+}
+
+function HabitLibraryList() {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    void api<{ name: string }[]>("/api/habit-library").then((rows) => setNames(rows.map((row) => row.name))).catch(() => setNames([]));
+  }, []);
+  return (
+    <datalist id="habit-library">
+      {names.map((name) => <option key={name} value={name} />)}
+    </datalist>
   );
 }
