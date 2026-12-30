@@ -147,14 +147,12 @@ async function handleAuth(method: string, path: string[], request: Request, iden
       "select id, name, email, password_hash from client_accounts where scope = $1 and lower(email) = $2",
       [scope, email],
     );
-    if (!account) return json({ error: "No client account uses that email" }, 404);
     if (action === "lookup" && method === "POST") {
-      const client = await sqlOne<{ status: string }>(
-        "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
-        [account.id],
-      );
-      if (client?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
-      return json({ name: account.name, role: "Client", needs_setup: !account.password_hash });
+      if (await loginLocked(scope, "client", email)) {
+        return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+      }
+      if (!account) return json({ needs_setup: false });
+      return json({ needs_setup: !account.password_hash });
     }
     const password = str(body.password);
     if (password.length < 8) return badRequest("Use at least 8 characters");
@@ -165,20 +163,20 @@ async function handleAuth(method: string, path: string[], request: Request, iden
       if (await loginLocked(scope, "client", email)) {
         return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
       }
-      if (!account.password_hash) return badRequest("This account needs a setup link from Amy");
+      if (!account?.password_hash || !verifyPassword(password, account.password_hash)) {
+        await recordLoginFailure(scope, "client", email);
+        return json({ error: "Email or password is incorrect" }, 401);
+      }
       const clientStatus = await sqlOne<{ status: string }>(
         "select c.status from clients c join client_accounts a on a.client_id = c.id where a.id = $1",
         [account.id],
       );
       if (clientStatus?.status === "inactive") return json({ error: INACTIVE_ACCOUNT_MESSAGE }, 403);
-      if (!verifyPassword(password, account.password_hash)) {
-        await recordLoginFailure(scope, "client", email);
-        return json({ error: "Email or password is incorrect" }, 401);
-      }
       await clearLoginFailures(scope, "client", email);
     } else {
       return notFound();
     }
+    if (!account) return json({ error: "Email or password is incorrect" }, 401);
     const token = await createClientSession(account.id);
     await deleteSession(request);
     return authResponse({ ok: true, name: account.name, role: "Client" }, [
@@ -191,15 +189,18 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     "select id, name, email, role, password_hash from trainer_accounts where scope = $1 and lower(email) = $2",
     [scope, email],
   );
-  if (!trainer) return json({ error: "No trainer account uses that email" }, 404);
   if (action === "lookup" && method === "POST") {
-    return json({ name: trainer.name, role: trainer.role, needs_setup: !trainer.password_hash });
+    if (await loginLocked(scope, "trainer", email)) {
+      return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+    }
+    if (!trainer) return json({ needs_setup: false });
+    return json({ needs_setup: !trainer.password_hash });
   }
   const password = str(body.password);
   if (password.length < 8) return badRequest("Use at least 8 characters");
   if (action === "setup" && method === "POST") {
     const bootstrap = await ownerBootstrapStatus(identity);
-    if (!bootstrap.available || email !== OWNER_ADMIN_EMAIL || trainer.email.toLowerCase() !== OWNER_ADMIN_EMAIL) {
+    if (!trainer || !bootstrap.available || email !== OWNER_ADMIN_EMAIL || trainer.email.toLowerCase() !== OWNER_ADMIN_EMAIL) {
       return json({ error: "Ask Amy for a one-time setup link to create this password" }, 403);
     }
     await sql("update trainer_accounts set password_hash = $1 where id = $2 and password_hash is null", [
@@ -210,14 +211,7 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     if (await loginLocked(scope, "trainer", email)) {
       return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
     }
-    if (!trainer.password_hash) {
-      return badRequest(
-        email === OWNER_ADMIN_EMAIL
-          ? "The studio owner needs to set the Admin password first"
-          : "This account needs a setup link from Amy",
-      );
-    }
-    if (!verifyPassword(password, trainer.password_hash)) {
+    if (!trainer?.password_hash || !verifyPassword(password, trainer.password_hash)) {
       await recordLoginFailure(scope, "trainer", email);
       return json({ error: "Email or password is incorrect" }, 401);
     }
@@ -225,6 +219,7 @@ async function handleAuth(method: string, path: string[], request: Request, iden
   } else {
     return notFound();
   }
+  if (!trainer) return json({ error: "Email or password is incorrect" }, 401);
   const token = await createSession(trainer.id);
   await deleteSession(request);
   return authResponse({ ok: true, name: trainer.name, role: trainer.role }, [
@@ -273,9 +268,10 @@ async function ownerBootstrapStatus(identity: Viewer) {
     [identity.scope, OWNER_ADMIN_EMAIL],
   );
   const available = Boolean(identity.isOwner && amy && !amy.password_hash && !adminReady);
+  if (!available) return { available: false };
   return {
-    owner: Boolean(identity.isOwner),
-    available,
+    owner: true,
+    available: true,
     name: amy?.name ?? "Amy Brantner",
     email: OWNER_ADMIN_EMAIL,
     role: "Admin",
