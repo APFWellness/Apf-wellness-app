@@ -56,15 +56,18 @@ async function readMedia(request: Request, context: { params: Promise<{ id: stri
       );
   if (!row) return notFound("Media not found");
   if (trainer) {
-    const photo = await sqlOne<{ assigned_trainer_id: string | null }>(
+    const owner = await sqlOne<{ assigned_trainer_id: string | null }>(
       `select c.assigned_trainer_id
-       from progress_photos p
-       join clients c on c.id = p.client_id
-       where p.media_id = $1 and c.scope = $2
+       from clients c
+       where c.scope = $2
+         and (
+           c.avatar_media_id = $1
+           or exists (select 1 from progress_photos p where p.media_id = $1 and p.client_id = c.id)
+         )
        limit 1`,
       [id, viewer.scope],
     );
-    if (photo && !trainerCanSeeClient({ kind: "trainer", role: trainer.role, sub: trainer.id }, photo)) {
+    if (owner && !trainerCanSeeClient({ kind: "trainer", role: trainer.role, sub: trainer.id }, owner)) {
       return Response.json({ error: "You cannot access this client" }, { status: 403 });
     }
   }
