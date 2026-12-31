@@ -391,9 +391,56 @@ export async function listProgramHabits(viewer: Viewer, programId: string) {
   return json(await sql("select * from program_habits where program_id = $1 order by name", [programId]));
 }
 
+const POWERLIFTING_PROGRAM = "Powerlifting meet prep";
+
+async function clientOnPowerlifting(clientId: string) {
+  const today = studioToday();
+  return sqlOne<{ id: string }>(
+    `select p.id
+     from programs p
+     where p.name = $2
+       and (
+         p.id = (select program_id from clients where id = $1)
+         or exists (
+           select 1 from client_program_subscriptions s
+           where s.client_id = $1
+             and (s.program_id = p.id or s.source_program_id = p.id)
+             and s.starts_on <= $3::date
+             and s.ends_on >= $3::date
+         )
+       )
+     limit 1`,
+    [clientId, POWERLIFTING_PROGRAM, today],
+  );
+}
+
+async function powerliftingWorkout(clientId: string, workoutId: string) {
+  if (!workoutId) return null;
+  return sqlOne<{ id: string }>(
+    `select w.id
+     from workouts w
+     join programs p on p.id = w.program_id
+     where w.id = $2
+       and p.name = $3
+       and (
+         w.program_id = (select program_id from clients where id = $1)
+         or exists (
+           select 1 from client_program_subscriptions s
+           where s.client_id = $1
+             and (s.program_id = w.program_id or s.source_program_id = w.program_id)
+             and s.starts_on <= $4::date
+             and s.ends_on >= $4::date
+         )
+       )
+     limit 1`,
+    [clientId, workoutId, POWERLIFTING_PROGRAM, studioToday()],
+  );
+}
+
 export async function saveLiftMax(viewer: Viewer, body: Record<string, unknown>) {
   const client = await clientFor(viewer, requestedClientId(viewer, new URL("http://local"), body));
   if (!client) return notFound("Client not found");
+  if (!(await clientOnPowerlifting(client.id))) return json({ error: "Meet lifts are only for the powerlifting program" }, 403);
   const lift = String(body.lift ?? "");
   const unit = String(body.unit ?? "lb");
   const amount = Number(body.one_rm);
@@ -411,12 +458,15 @@ export async function saveLiftMax(viewer: Viewer, body: Record<string, unknown>)
 export async function liftGuidance(viewer: Viewer, url: URL) {
   const client = await clientFor(viewer, requestedClientId(viewer, url));
   if (!client) return notFound("Client not found");
+  const workoutId = url.searchParams.get("workoutId") ?? "";
+  if (!(await clientOnPowerlifting(client.id)) || !(await powerliftingWorkout(client.id, workoutId))) {
+    return json({ enabled: false, maxes: [], suggestions: [], competition: null });
+  }
   await refreshLiftEstimates(client.id);
   const maxes = await sql<{ lift: string; one_rm_lb: number; source: string }>(
     "select lift, one_rm_lb, source from client_lift_maxes where client_id = $1",
     [client.id],
   );
-  const workoutId = url.searchParams.get("workoutId") ?? "";
   const moves = workoutId
     ? await sql<{ exercise_name: string; target_load: string; main_lift: string | null; reps: string }>(
         `select e.name as exercise_name, we.target_load, we.main_lift, we.reps
@@ -443,6 +493,7 @@ export async function liftGuidance(viewer: Viewer, url: URL) {
     [client.id, studioToday()],
   );
   return json({
+    enabled: true,
     maxes: maxes.map((row) => ({ ...row, one_rm: workingWeight(Number(row.one_rm_lb), 100) })),
     suggestions,
     competition: meetSoon

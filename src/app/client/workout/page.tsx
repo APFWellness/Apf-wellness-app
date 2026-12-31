@@ -188,7 +188,6 @@ function WorkoutList() {
         </p>
         {data.phase?.note ? <p className="mt-1 text-sm text-muted">{data.phase.note}</p> : null}
       </div>
-      {clientId ? <LiftGuidance clientId={clientId} /> : null}
       {data.active_session ? (
         <section className="card space-y-2 p-4">
           <p className="text-sm">Continue workout shows only the session already in progress.</p>
@@ -424,6 +423,7 @@ function WorkoutPreview({
       <Link className="btn btn-blush w-full" href={startHref} onClick={() => void unlockRestAudio()}>
         Start Workout
       </Link>
+      {activeClientId ? <LiftGuidance clientId={activeClientId} workoutId={workoutId} /> : null}
       {groupedRuns(preview.exercises).map((run, runIndex) => (
         <div key={runIndex} className={run.tag ? "space-y-3 rounded-2xl border-l-4 border-[#c97b7b] bg-[#fbf7f4] p-2" : "space-y-3"}>
           {run.tag ? <p className="px-1 text-xs font-bold uppercase tracking-[0.14em] text-[#9b2c2c]">{groupLabel(run.tag)}</p> : null}
