@@ -1,245 +1,272 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { formatStudioDate } from "@/lib/dates";
 
-type RosterClient = {
-  id: string;
-  name: string;
-  coach_name: string;
-  assigned_trainer_id?: string | null;
-  assigned_trainer_name?: string | null;
-  program_name: string | null;
-  phase_name: string | null;
-  membership: string;
-  compliance: string;
-  workouts_done: number;
-  workouts_expected: number;
-  food_days: number;
-  habits_done: number;
-  unread: number;
-  status?: string;
+type Person = { id: string; name: string; detail?: string; percent?: number };
+
+type Overview = {
+  today: string;
+  trainer_name: string;
+  manager: boolean;
+  client_count: number;
+  attention: {
+    incomplete: Person[];
+    missed_check_ins: Person[];
+    inactive: Person[];
+    follow_ups: Person[];
+    personal_bests: Person[];
+  };
+  activities: {
+    id: string;
+    kind: string;
+    client_id: string;
+    client_name: string;
+    action: string;
+    subject: string;
+    at: string;
+    href: string;
+  }[];
+  messages: { unread: number; clients: Person[] };
+  nutrition: { low: Person[]; high: Person[] };
+  phases: { expiring: Person[]; expired: Person[] };
+  workouts: { low: Person[]; high: Person[] };
 };
 
-export default function CoachRosterPage() {
-  const [roster, setRoster] = useState<RosterClient[]>([]);
-  const [pendingMacros, setPendingMacros] = useState<{ id: string; client_id: string; client_name: string; request_type: string }[]>([]);
-  const [trainers, setTrainers] = useState<{ id: string; name: string; role: string }[]>([]);
-  const [manager, setManager] = useState(false);
-  const [trainerFilter, setTrainerFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("active");
-  const [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
-  const [invite, setInvite] = useState<{ name: string; text: string } | null>(null);
-  const [inviteError, setInviteError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [invitingId, setInvitingId] = useState("");
+const attentionCards = [
+  { key: "incomplete", label: "Incomplete setups", field: "incomplete" as const },
+  { key: "missed-check-ins", label: "Missed check-ins", field: "missed_check_ins" as const },
+  { key: "inactive", label: "Inactive clients", field: "inactive" as const },
+  { key: "follow-ups", label: "Follow-ups due", field: "follow_ups" as const },
+  { key: "personal-bests", label: "New personal bests", field: "personal_bests" as const },
+];
 
-  async function load(filter = trainerFilter, status = statusFilter) {
-    const params = new URLSearchParams();
-    if (filter && filter !== "all") params.set("trainer", filter);
-    params.set("status", status);
-    const query = `?${params.toString()}`;
-    const data = await api<{
-      roster: RosterClient[];
-      trainers?: { id: string; name: string; role: string }[];
-      manager?: boolean;
-      pending_macros?: { id: string; client_id: string; client_name: string; request_type: string }[];
-    }>(`/api/dashboard${query}`);
-    setRoster(data.roster);
-    setPendingMacros(data.pending_macros ?? []);
-    setTrainers(data.trainers ?? []);
-    setManager(Boolean(data.manager));
-  }
+const activityFilters = [
+  { key: "all", label: "All events" },
+  { key: "workout", label: "Workouts" },
+  { key: "check-in", label: "Check-ins" },
+  { key: "pr", label: "Personal bests" },
+  { key: "nutrition", label: "Nutrition" },
+  { key: "message", label: "Messages" },
+];
+
+function greeting(name: string) {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(new Date()),
+  );
+  const first = name.trim().split(/\s+/)[0] || "there";
+  if (hour < 12) return `Good morning, ${first}`;
+  if (hour < 17) return `Good afternoon, ${first}`;
+  return `Good evening, ${first}`;
+}
+
+function when(value: string) {
+  const then = Date.parse(value);
+  if (!Number.isFinite(then)) return value;
+  const minutes = Math.round((Date.now() - then) / 60000);
+  if (minutes < 60) return `${Math.max(1, minutes)}m ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
+  return formatStudioDate(value.slice(0, 10));
+}
+
+function Avatars({ people }: { people: Person[] }) {
+  const shown = people.slice(0, 4);
+  const extra = people.length - shown.length;
+  if (people.length === 0) return <p className="text-sm text-muted">No clients in this group.</p>;
+  return (
+    <div className="flex items-center">
+      {shown.map((person) => (
+        <Link
+          key={person.id}
+          href={`/coach/clients/${person.id}`}
+          className="tap -ml-2 flex h-10 w-10 items-center justify-center rounded-full border border-white bg-charcoal text-xs font-bold text-cream first:ml-0"
+          title={person.name}
+        >
+          {person.name.slice(0, 1)}
+        </Link>
+      ))}
+      {extra > 0 ? <span className="-ml-2 flex h-10 w-10 items-center justify-center rounded-full bg-cream text-xs font-bold">+{extra}</span> : null}
+    </div>
+  );
+}
+
+function OverviewPage() {
+  const params = useSearchParams();
+  const attentionKey = params.get("attention") || "";
+  const [scope, setScope] = useState("all");
+  const [eventFilter, setEventFilter] = useState("all");
+  const [nutritionTab, setNutritionTab] = useState<"low" | "high">("low");
+  const [phaseTab, setPhaseTab] = useState<"expiring" | "expired">("expiring");
+  const [workoutTab, setWorkoutTab] = useState<"low" | "high">("low");
+  const [data, setData] = useState<Overview | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    void load(trainerFilter, statusFilter).catch((err: Error) => setError(err.message));
-  }, [trainerFilter, statusFilter]);
+    const query = scope === "mine" ? "?scope=mine" : "";
+    void api<Overview>(`/api/overview${query}`)
+      .then(setData)
+      .catch((err: Error) => setError(err.message));
+  }, [scope]);
 
-  async function openInvite(client: RosterClient) {
-    setInviteError("");
-    setCopied(false);
-    setInvitingId(client.id);
-    try {
-      const data = await api<{ name: string; email: string; path: string; expires_in_days: number }>(`/api/clients/${client.id}/invite`, {
-        method: "POST",
-      });
-      const origin = window.location.origin;
-      const setupUrl = `${origin}${data.path}`;
-      const text = [
-        `Hi ${data.name},`,
-        "",
-        "You're invited to the APF Wellness app.",
-        "",
-        "1. Open your personal setup link and choose a password:",
-        setupUrl,
-        "",
-        `2. Sign in at ${origin} with your email (${data.email}) and that password. Choose Client on the sign-in screen.`,
-        "",
-        "3. Add the app to your phone:",
-        "On iPhone, open the link in Safari, tap Share, then Add to Home Screen.",
-        "On Android, open the link in Chrome, tap the three-dot menu, then Add to Home screen or Install app.",
-        "",
-        "This setup link expires in 7 days.",
-        "The APF Wellness app is private. You also need access to the private app before this link will open.",
-      ].join("\n");
-      setInvite({ name: data.name, text });
-    } catch (err) {
-      setInviteError(err instanceof Error ? err.message : "Could not prepare that invite");
-    } finally {
-      setInvitingId("");
-    }
-  }
+  const attentionList = useMemo(() => {
+    if (!data || !attentionKey) return null;
+    const card = attentionCards.find((item) => item.key === attentionKey);
+    if (!card) return null;
+    return { label: card.label, people: data.attention[card.field] };
+  }, [attentionKey, data]);
 
-  async function copyInvite() {
-    if (!invite) return;
-    try {
-      await navigator.clipboard.writeText(invite.text);
-      setCopied(true);
-    } catch {
-      setInviteError("Could not copy the invite. Select the text and copy it yourself.");
-    }
-  }
-
-  async function addClient(event: React.FormEvent) {
-    event.preventDefault();
-    await api("/api/clients", { method: "POST", body: JSON.stringify(form) });
-    setOpen(false);
-    setForm({ name: "", email: "", assigned_trainer_id: "", membership: "coaching" });
-    await load();
-  }
+  const activities = (data?.activities ?? []).filter((item) => eventFilter === "all" || item.kind === eventFilter);
+  const nutritionPeople = data?.nutrition[nutritionTab] ?? [];
+  const phasePeople = data?.phases[phaseTab] ?? [];
+  const workoutPeople = data?.workouts[workoutTab] ?? [];
+  const attentionTotal = data
+    ? new Set(
+        [
+          ...data.attention.incomplete,
+          ...data.attention.missed_check_ins,
+          ...data.attention.inactive,
+          ...data.attention.follow_ups,
+          ...data.attention.personal_bests,
+        ].map((person) => person.id),
+      ).size
+    : 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-end justify-between gap-3">
+    <div className="overview-page space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Coach dashboard</p>
-          <h1 className="display text-4xl">Client roster</h1>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Trainer overview</p>
+          <h1 className="overview-display text-4xl text-charcoal">{data ? greeting(data.trainer_name) : "Overview"}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {data ? `${formatStudioDate(data.today, "long")}. ${attentionTotal} clients need your attention today.` : "Loading the studio overview…"}
+          </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setOpen((value) => !value)}>
-          Add client
-        </button>
+        {data?.manager ? (
+          <label className="grid gap-1 text-sm font-bold">
+            Client filter
+            <select className="field" value={scope} onChange={(event) => setScope(event.target.value)}>
+              <option value="all">All clients</option>
+              <option value="mine">My clients only</option>
+            </select>
+          </label>
+        ) : null}
       </div>
-      {error && <p className="text-sm text-[#9b2c2c]">{error}</p>}
-      {inviteError && !invite && <p className="text-sm text-[#9b2c2c]">{inviteError}</p>}
-      {invite && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setInvite(null)}>
-          <div className="card w-full max-w-lg space-y-3 p-4" onClick={(event) => event.stopPropagation()}>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">Client invite</p>
-            <h2 className="display text-3xl">Invite {invite.name}</h2>
-            <p className="rounded-2xl bg-cream p-3 text-sm">
-              This app is private. {invite.name} also needs access to the private APF Wellness app before the setup link will open.
-            </p>
-            <textarea className="field min-h-72" rows={12} readOnly value={invite.text} aria-label={`Invite for ${invite.name}`} />
-            {inviteError ? <p className="text-sm text-[#9b2c2c]">{inviteError}</p> : null}
-            <button className="btn btn-blush w-full" type="button" onClick={() => void copyInvite()}>
-              {copied ? "Copied" : "Copy invite"}
-            </button>
-            <button className="btn btn-ghost w-full" type="button" onClick={() => setInvite(null)}>
-              Close
-            </button>
+      {error ? <p className="text-sm text-[#9b2c2c]">{error}</p> : null}
+
+      {attentionList ? (
+        <section className="card space-y-3 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="overview-display text-3xl">{attentionList.label}</h2>
+            <Link href="/coach" className="btn btn-ghost">Back to overview</Link>
           </div>
-        </div>
-      )}
-      <label className="grid gap-1 text-sm font-bold">
-        Client status
-        <select className="field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-          <option value="all">All clients</option>
-        </select>
-      </label>
-      {manager && (
-        <label className="grid gap-1 text-sm font-bold">
-          Filter by Trainer
-          <select className="field" value={trainerFilter} onChange={(e) => setTrainerFilter(e.target.value)}>
-            <option value="all">All Clients</option>
-            <option value="unassigned">Unassigned</option>
-            {trainers.map((trainer) => (
-              <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {pendingMacros.length > 0 && (
-        <section className="card space-y-2 p-4">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#9a5b12]">Macro requests</p>
-          {pendingMacros.map((row) => (
-            <Link key={row.id} href={`/coach/clients/${row.client_id}?tab=food`} className="block rounded-2xl bg-cream px-3 py-2 text-sm font-bold">
-              {row.client_name} · {row.request_type === "permission" ? "Wants to edit macros" : "Proposed new macros"}
+          {attentionList.people.length === 0 ? <p className="text-sm text-muted">No clients in this group.</p> : null}
+          {attentionList.people.map((person) => (
+            <Link key={person.id} href={`/coach/clients/${person.id}`} className="block rounded-2xl bg-cream px-3 py-3">
+              <p className="font-bold">{person.name}</p>
+              {person.detail ? <p className="text-sm text-muted">{person.detail}</p> : null}
             </Link>
           ))}
         </section>
-      )}
-      {open && (
-        <form className="card grid gap-3 p-4" onSubmit={(event) => void addClient(event)}>
-          <input className="field" placeholder="Client name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <input className="field" placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          <select className="field" value={form.assigned_trainer_id} onChange={(e) => setForm({ ...form, assigned_trainer_id: e.target.value })}>
-            <option value="">Unassigned (All Trainers)</option>
-            {trainers.map((trainer) => (
-              <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
-            ))}
-          </select>
-          <select className="field" value={form.membership} onChange={(e) => setForm({ ...form, membership: e.target.value })}>
-            <option value="coaching">Active coaching</option>
-            <option value="premade">Premade program</option>
-          </select>
-          <button className="btn btn-blush" type="submit">Save client</button>
-        </form>
-      )}
-      <div className="grid gap-3">
-        {roster.map((client) => (
-          <article key={client.id} className="card p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link href={`/coach/clients/${client.id}`} className="display text-2xl">{client.name}</Link>
-                  {client.status === "inactive" ? <span className="chip bg-cream">Inactive</span> : null}
-                  <Link
-                    className="btn btn-ghost min-h-11 px-3 text-sm"
-                    href={`/coach/clients/${client.id}?tab=profile`}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    Profile
+      ) : (
+        <>
+          <section className="card p-4">
+            <h2 className="overview-display text-3xl">Needs attention</h2>
+            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+              {attentionCards.map((card) => {
+                const count = data?.attention[card.field].length ?? 0;
+                return (
+                  <Link key={card.key} href={`/coach?attention=${card.key}`} className="rounded-2xl bg-cream px-3 py-4">
+                    <p className="overview-display text-4xl text-charcoal">{count}</p>
+                    <p className="mt-1 text-sm font-bold">{card.label}</p>
                   </Link>
-                  <button
-                    className="btn btn-ghost min-h-11 px-3 text-sm"
-                    type="button"
-                    disabled={invitingId === client.id}
-                    onClick={() => void openInvite(client)}
-                  >
-                    {invitingId === client.id ? "Preparing…" : "Invite"}
-                  </button>
-                </div>
-                <p className="text-sm text-muted">
-                  {client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {client.membership === "premade" ? "Premade program" : "Coaching client"}
-                </p>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="card flex max-h-[42rem] flex-col p-4 lg:row-span-2">
+              <h2 className="overview-display text-3xl">Recent activities</h2>
+              <label className="mt-3 grid gap-1 text-sm font-bold">
+                Event filter
+                <select className="field" value={eventFilter} onChange={(event) => setEventFilter(event.target.value)}>
+                  {activityFilters.map((filter) => (
+                    <option key={filter.key} value={filter.key}>{filter.label}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">
+                {activities.length === 0 ? <p className="text-sm text-muted">No recent activity for this filter.</p> : null}
+                {activities.map((item) => (
+                  <article key={item.id} className="rounded-2xl bg-cream px-3 py-3">
+                    <Link href={`/coach/clients/${item.client_id}`} className="font-bold">{item.client_name}</Link>
+                    <p className="text-sm">
+                      {item.action}{" "}
+                      <Link href={item.href} className="font-bold">{item.subject}</Link>
+                    </p>
+                    <p className="text-xs text-muted">{when(item.at)}</p>
+                  </article>
+                ))}
               </div>
-              <span className={`chip ${client.compliance === "On track" ? "bg-[#e5f3ea] text-[#2f6f4e]" : client.compliance === "At risk" ? "bg-[#f8e4e4] text-[#9b2c2c]" : "bg-[#f8ecd9] text-[#9a5b12]"}`}>
-                {client.compliance}
-              </span>
-            </div>
-            <p className="mt-3 text-sm">{client.program_name ?? "No program assigned"}{client.phase_name ? ` · ${client.phase_name}` : ""}</p>
-            <p className="mt-1 text-sm text-muted">
-              {client.workouts_done}/{client.workouts_expected} workouts · {client.food_days} food days · {client.habits_done} habits
-              {client.unread ? ` · ${client.unread} unread` : ""}
-            </p>
-            {client.unread ? (
-              <p className="mt-2 inline-flex rounded-full bg-blush px-3 py-1 text-xs font-bold">{client.unread} unread</p>
-            ) : null}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=workouts`}>Workouts</Link>
-              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=food`}>Nutrition</Link>
-              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=calendar`}>Schedule</Link>
-              <Link className="btn btn-ghost" href={`/coach/clients/${client.id}?tab=stats`}>Body stats</Link>
-              <Link className="btn btn-ghost" href={`/coach/messages?client=${client.id}`}>Messages</Link>
-            </div>
-          </article>
-        ))}
-      </div>
+            </section>
+
+            <section className="card space-y-3 p-4">
+              <h2 className="overview-display text-3xl">Messages</h2>
+              <p className="overview-display text-4xl">{data?.messages.unread ?? 0}</p>
+              <p className="text-sm text-muted">Unread messages</p>
+              <Avatars people={data?.messages.clients ?? []} />
+              <Link href="/coach/messages" className="font-bold text-charcoal">View messages</Link>
+            </section>
+
+            <section className="card space-y-3 p-4">
+              <h2 className="overview-display text-3xl">Nutrition compliance</h2>
+              <div className="flex gap-2">
+                <button className={`btn ${nutritionTab === "low" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setNutritionTab("low")}>Low</button>
+                <button className={`btn ${nutritionTab === "high" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setNutritionTab("high")}>High</button>
+              </div>
+              <p className="overview-display text-4xl">{nutritionPeople.length}</p>
+              <p className="text-sm text-muted">{nutritionTab === "low" ? "Logged food on 0-71% of the last 7 days" : "Logged food on 85-100% of the last 7 days"}</p>
+              <Avatars people={nutritionPeople} />
+              <Link href="/coach/clients" className="font-bold">View clients</Link>
+            </section>
+
+            <section className="card space-y-3 p-4">
+              <h2 className="overview-display text-3xl">Training phases</h2>
+              <div className="flex gap-2">
+                <button className={`btn ${phaseTab === "expiring" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setPhaseTab("expiring")}>Expiring</button>
+                <button className={`btn ${phaseTab === "expired" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setPhaseTab("expired")}>Expired</button>
+              </div>
+              <p className="overview-display text-4xl">{phasePeople.length}</p>
+              <p className="text-sm text-muted">{phaseTab === "expiring" ? "Expiring in 7 days or less, with no new program lined up" : "Current program has ended"}</p>
+              <Avatars people={phasePeople} />
+              <Link href="/coach/clients" className="font-bold">View clients</Link>
+            </section>
+
+            <section className="card space-y-3 p-4">
+              <h2 className="overview-display text-3xl">Workout compliance</h2>
+              <div className="flex gap-2">
+                <button className={`btn ${workoutTab === "low" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setWorkoutTab("low")}>Low</button>
+                <button className={`btn ${workoutTab === "high" ? "btn-primary" : "btn-ghost"}`} type="button" onClick={() => setWorkoutTab("high")}>High</button>
+              </div>
+              <p className="overview-display text-4xl">{workoutPeople.length}</p>
+              <p className="text-sm text-muted">{workoutTab === "low" ? "Completed 0-50% of scheduled workouts in the last 7 days" : "Completed 90-100% of scheduled workouts in the last 7 days"}</p>
+              <Avatars people={workoutPeople} />
+              <Link href="/coach/clients" className="font-bold">View clients</Link>
+            </section>
+          </div>
+        </>
+      )}
     </div>
+  );
+}
+
+export default function CoachOverviewPage() {
+  return (
+    <Suspense fallback={<p>Loading overview…</p>}>
+      <OverviewPage />
+    </Suspense>
   );
 }

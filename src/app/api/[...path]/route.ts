@@ -38,6 +38,7 @@ import {
   subscribeClient,
 } from "@/lib/studio-features";
 import { moveNoteKey } from "@/lib/move-notes";
+import { getTrainerOverview } from "@/lib/trainer-overview";
 import { ensureTrainerGroups, INACTIVE_ACCOUNT_MESSAGE, syncClientGroupMembership } from "@/lib/group-chat";
 import {
   CLIENT_COOKIE,
@@ -610,6 +611,7 @@ async function route(
   if (a === "access" && b === "trainer" && method === "POST") return addTeamMember(viewer, body);
   if (a === "prefs" && method === "POST") return savePrefs(viewer, body);
   if (a === "dashboard" && method === "GET") return getDashboard(viewer, url);
+  if (a === "overview" && method === "GET") return getTrainerOverview(viewer, url);
   if (a === "trainers" && method === "GET") return listTrainers(viewer);
   if (a === "coaches" && method === "GET") {
     return json(await sql("select * from coaches where scope = $1 order by name", [viewer.scope]));

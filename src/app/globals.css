@@ -22,6 +22,8 @@
   --font-sans: var(--font-nunito);
   --font-display: var(--font-fraunces);
   --font-editorial: var(--font-cormorant);
+  --font-overview: var(--font-noto-serif);
+  --font-overview-display: var(--font-noto-serif-display);
 }
 
 * { box-sizing: border-box; }
@@ -39,6 +41,14 @@ body {
 
 h1, h2, h3, .display {
   font-family: var(--font-fraunces), Fraunces, serif;
+}
+
+.overview-page {
+  font-family: var(--font-noto-serif), "Noto Serif", serif;
+}
+
+.overview-display {
+  font-family: var(--font-noto-serif-display), "Noto Serif Display", serif;
 }
 
 button, input, select, textarea {

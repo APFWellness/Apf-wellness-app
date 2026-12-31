@@ -11,7 +11,8 @@ import { CheckInReminder } from "./check-in-reminder";
 import { NotificationPermissionPrompt } from "./notification-toggle";
 
 const coachLinks = [
-  { href: "/coach", label: "Roster" },
+  { href: "/coach", label: "Overview" },
+  { href: "/coach/clients", label: "Clients" },
   { href: "/coach/check-ins", label: "Check-ins" },
   { href: "/coach/programs", label: "Programs" },
   { href: "/coach/exercises", label: "Library" },

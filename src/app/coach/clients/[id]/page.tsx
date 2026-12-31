@@ -91,7 +91,7 @@ export default function CoachClientPage() {
 
   return (
     <div className="space-y-4">
-      <Link href="/coach" className="tap inline-flex items-center text-sm font-bold text-muted">Back to roster</Link>
+      <Link href="/coach/clients" className="tap inline-flex items-center text-sm font-bold text-muted">Back to roster</Link>
       <h1 className="display text-4xl">{detail.client.name}</h1>
       <p className="text-muted">{detail.client.assigned_trainer_name ?? "Unassigned (All Trainers)"} · {detail.client.program_name ?? "No program"}{detail.client.phase_name ? ` · ${detail.client.phase_name}` : ""} · Week {detail.client.current_week}</p>
       <section className="card space-y-3 p-4">
