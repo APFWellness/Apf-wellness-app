@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 type Guidance = {
+  enabled?: boolean;
   maxes: { lift: string; one_rm: { label: string } }[];
   suggestions: { exercise_name: string; percent: number; working: { label: string }; warmups: { reps: number; weight: { label: string } }[] }[];
   competition: Record<string, { warmups: { reps: number; weight: { label: string } }[]; attempts: { label: string; weight: { label: string } }[] }> | null;
@@ -32,7 +33,7 @@ export function LiftGuidance({ clientId, workoutId }: { clientId: string; workou
     await load();
   }
 
-  if (!data) return null;
+  if (!data?.enabled) return null;
   return (
     <section className="card space-y-3 p-4">
       <h2 className="display text-2xl">Meet lifts</h2>
