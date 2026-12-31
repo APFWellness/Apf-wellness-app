@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 import { formatLastSet, formatLastTimeSummary, type LastTime } from "@/lib/lift-history";
 import { inferWeightUnit, numericLiftWeight, type WeightUnit } from "@/lib/lift-weight";
-import { ExerciseHistory } from "@/components/exercise-history";
+import { ExerciseHistorySheet } from "@/components/exercise-history-sheet";
 import { LiftGuidance } from "@/components/lift-guidance";
 import { prescribedSet, repsSummary, setPlanIsVaried } from "@/lib/set-plan";
 import { groupLabel, groupRestSeconds, groupedRuns } from "@/lib/supersets";
@@ -552,6 +552,7 @@ function WorkoutPlayer({
   const [pendingChoice, setPendingChoice] = useState<{ exercise_id?: string; custom_name?: string; name?: string } | null>(null);
   const [scopeBusy, setScopeBusy] = useState(false);
   const [scopeError, setScopeError] = useState("");
+  const [historyMove, setHistoryMove] = useState<Move | null>(null);
 
   useEffect(() => {
     if (!activeClientId) return;
@@ -923,8 +924,8 @@ function WorkoutPlayer({
                 mediaId={move.media_id}
                 trainer={trainerPreview}
                 cues={move.cues}
+                onThumbClick={activeClientId ? () => setHistoryMove(move) : undefined}
               />
-              {activeClientId ? <ExerciseHistory clientId={activeClientId} exerciseId={move.exercise_id ?? undefined} name={move.exercise_name} /> : null}
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="display text-3xl">{move.exercise_name}</h2>
@@ -1022,6 +1023,7 @@ function WorkoutPlayer({
                       mediaId={move.media_id}
                       trainer={trainerPreview}
                       cues={move.cues}
+                      onThumbClick={activeClientId ? () => setHistoryMove(move) : undefined}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -1118,6 +1120,14 @@ function WorkoutPlayer({
       <button className="btn btn-blush w-full" type="button" onClick={() => void finish()}>
         {payload.session.status === "completed" ? "Save workout" : "Finish workout"}
       </button>
+      {historyMove && activeClientId ? (
+        <ExerciseHistorySheet
+          clientId={activeClientId}
+          exerciseId={historyMove.exercise_id ?? undefined}
+          name={historyMove.exercise_name}
+          onClose={() => setHistoryMove(null)}
+        />
+      ) : null}
       {payload.session.status === "in_progress" && me.viewer.kind === "client" ? (
         <button className="btn btn-ghost w-full" type="button" onClick={() => setConfirmDiscard(true)}>
           Discard Workout

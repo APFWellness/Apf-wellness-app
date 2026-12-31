@@ -12,6 +12,7 @@ export function ExerciseDemo({
   initiallyOpen = false,
   layout = "bar",
   cues,
+  onThumbClick,
 }: {
   name: string;
   videoUrl: string | null;
@@ -21,30 +22,43 @@ export function ExerciseDemo({
   initiallyOpen?: boolean;
   layout?: "bar" | "thumb";
   cues?: string;
+  onThumbClick?: () => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const demo = demoVideo(videoUrl, mediaId);
   const directions = cues?.trim() ?? "";
 
   if (layout === "thumb") {
-    if (demo.kind === "none" && !directions) return null;
+    if (!onThumbClick && demo.kind === "none" && !directions) return null;
     return (
       <>
-        <button
-          className="tap relative h-14 w-[4.5rem] shrink-0 overflow-hidden rounded-2xl bg-charcoal text-white"
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? `Hide ${name} video and directions` : `Show ${name} video and directions`}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {demo.thumb ? (
-            <img src={demo.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-          ) : (
-            <span className="flex h-full items-center justify-center text-[10px] font-bold uppercase tracking-[0.12em] text-blush">
-              {demo.kind === "none" ? "Info" : "Demo"}
-            </span>
-          )}
-        </button>
+        <div className="flex shrink-0 flex-col items-stretch gap-1">
+          <button
+            className="tap relative h-14 w-[4.5rem] overflow-hidden rounded-2xl bg-charcoal text-white"
+            type="button"
+            aria-expanded={onThumbClick ? undefined : open}
+            aria-label={onThumbClick ? `Show ${name} history` : open ? `Hide ${name} video and directions` : `Show ${name} video and directions`}
+            onClick={() => (onThumbClick ? onThumbClick() : setOpen((value) => !value))}
+          >
+            {demo.thumb ? (
+              <img src={demo.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            ) : (
+              <span className="flex h-full items-center justify-center text-[10px] font-bold uppercase tracking-[0.12em] text-blush">
+                {onThumbClick ? "History" : demo.kind === "none" ? "Info" : "Demo"}
+              </span>
+            )}
+          </button>
+          {onThumbClick && (demo.kind !== "none" || directions) ? (
+            <button
+              className="tap rounded-full bg-charcoal px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-blush"
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? "Hide demo" : "Watch demo"}
+            </button>
+          ) : null}
+        </div>
         {open ? (
           <div className="basis-full space-y-2">
             {demo.kind !== "none" ? (

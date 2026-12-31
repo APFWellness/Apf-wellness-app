@@ -23,7 +23,6 @@ export function ExerciseHistory({ clientId, exerciseId, name }: { clientId: stri
   if (rows.length === 0) return <p className="text-sm text-muted">No earlier logs for this exercise.</p>;
   return (
     <div className="space-y-2">
-      <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">History</p>
       {rows.map((row) => (
         <div key={`${row.logged_on}-${row.sets[0]?.set_number ?? 0}`} className="rounded-2xl bg-cream p-3 text-sm">
           <p className="font-bold">{row.logged_on}</p>
