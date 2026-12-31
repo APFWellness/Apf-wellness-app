@@ -1888,6 +1888,40 @@ function phaseWeekForDate(startsOn: string | null | undefined, date: string, fal
   return Math.round((target - start) / 86400000 / 7) + 1;
 }
 
+async function phaseForProgramDate(programId: string, date: string) {
+  const dated = await sqlOne<{
+    id: string;
+    name: string;
+    starts_on: string | null;
+    ends_on: string | null;
+    note: string;
+  }>(
+    `select id, name, starts_on, ends_on, note
+     from program_phases
+     where program_id = $1
+       and starts_on is not null
+       and starts_on <= $2::date
+       and (ends_on is null or ends_on >= $2::date)
+     order by starts_on desc, sort_order desc
+     limit 1`,
+    [programId, date],
+  );
+  if (dated) return dated;
+  return sqlOne<{
+    id: string;
+    name: string;
+    starts_on: string | null;
+    ends_on: string | null;
+    note: string;
+  }>(
+    `select ph.id, ph.name, ph.starts_on, ph.ends_on, ph.note
+     from programs p
+     join program_phases ph on ph.id = p.current_phase_id
+     where p.id = $1`,
+    [programId],
+  );
+}
+
 async function scheduledWorkoutsForDate(clientId: string, date: string) {
   const client = await sqlOne<{ program_id: string | null; current_week: number }>(
     "select program_id, current_week from clients where id = $1",
@@ -1896,13 +1930,7 @@ async function scheduledWorkoutsForDate(clientId: string, date: string) {
   const today = studioToday();
   const clientWorkouts = await clientAddedWorkoutsForDate(clientId, date);
   if (!client?.program_id) return clientWorkouts;
-  const phaseStart = await sqlOne<{ starts_on: string | null; current_phase_id: string | null }>(
-    `select ph.starts_on, p.current_phase_id
-     from programs p
-     left join program_phases ph on ph.id = p.current_phase_id
-     where p.id = $1`,
-    [client.program_id],
-  );
+  const phaseStart = await phaseForProgramDate(client.program_id, date);
   const weekNumber = phaseWeekForDate(
     phaseStart?.starts_on ? dateOnly(phaseStart.starts_on) : null,
     date,
@@ -1916,7 +1944,7 @@ async function scheduledWorkoutsForDate(clientId: string, date: string) {
      where w.program_id = $1 and w.week_number = $2 and w.weekday = $3
        and ($4::uuid is null or w.phase_id = $4::uuid or w.phase_id is null)
      order by w.day_number`,
-    [client.program_id, weekNumber, weekday, phaseStart?.current_phase_id ?? null],
+    [client.program_id, weekNumber, weekday, phaseStart?.id ?? null],
   );
   const moves = await sql<{ workout_id: string; original_on: string; scheduled_on: string }>(
     `select workout_id, original_on, scheduled_on
@@ -2025,15 +2053,13 @@ async function clientAddedWorkoutsForDate(clientId: string, date: string) {
 }
 
 async function phaseEndForClient(clientId: string) {
-  const row = await sqlOne<{ ends_on: string | null }>(
-    `select ph.ends_on
-     from clients c
-     join programs p on p.id = c.program_id
-     join program_phases ph on ph.id = p.current_phase_id
-     where c.id = $1`,
+  const client = await sqlOne<{ program_id: string | null }>(
+    "select program_id from clients where id = $1",
     [clientId],
   );
-  return row?.ends_on ? dateOnly(row.ends_on) : null;
+  if (!client?.program_id) return null;
+  const phase = await phaseForProgramDate(client.program_id, studioToday());
+  return phase?.ends_on ? dateOnly(phase.ends_on) : null;
 }
 
 async function cardioForDate(clientId: string, date: string) {
@@ -2122,19 +2148,7 @@ async function getClientWorkouts(viewer: Viewer, url: URL) {
   if (!client?.program_id) {
     return json({ phase: null, week_number: client?.current_week ?? 1, workouts: [], client_workouts: mappedClientWorkouts, active_session: client ? await activeSession(clientId) : null });
   }
-  const phase = await sqlOne<{
-    id: string;
-    name: string;
-    starts_on: string | null;
-    ends_on: string | null;
-    note: string;
-  }>(
-    `select ph.id, ph.name, ph.starts_on, ph.ends_on, ph.note
-     from programs p
-     join program_phases ph on ph.id = p.current_phase_id
-     where p.id = $1`,
-    [client.program_id],
-  );
+  const phase = await phaseForProgramDate(client.program_id, studioToday());
   const phaseStartsOn = phase?.starts_on ? dateOnly(phase.starts_on) : null;
   const today = studioToday();
   const weekNumber = phaseStartsOn
@@ -5876,11 +5890,14 @@ async function updateProfile(viewer: Viewer, body: Record<string, unknown>) {
   let avatarId: string | null = current.avatar_media_id ? String(current.avatar_media_id) : null;
   if (body.avatar_media_id === null || body.avatar_media_id === "") avatarId = null;
   else if (str(body.avatar_media_id)) {
-    const media = await sqlOne<{ mime: string }>(
-      "select mime from media where id = $1 and scope = $2",
+    const media = await sqlOne<{ mime: string; uploaded_by: string | null }>(
+      "select mime, uploaded_by from media where id = $1 and scope = $2",
       [str(body.avatar_media_id), viewer.scope],
     );
     if (!media || !media.mime.startsWith("image/")) return badRequest("Choose a photo uploaded in this studio");
+    if (viewer.kind === "client" && media.uploaded_by !== viewer.sub) {
+      return badRequest("Choose a photo you uploaded");
+    }
     avatarId = str(body.avatar_media_id);
   }
   await sql(
