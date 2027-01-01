@@ -18,7 +18,13 @@ export async function sql<T = Record<string, unknown>>(
 ): Promise<T[]> {
   await ready();
   if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    cache.dbPool ??= new pg.Pool({
+      connectionString: databaseUrl,
+      max: 5,
+      connectionTimeoutMillis: 8000,
+      idleTimeoutMillis: 10000,
+      statement_timeout: 12000,
+    });
     return (await cache.dbPool.query(text, params)).rows as T[];
   }
   return (await (await localDb()).query<T>(text, params)).rows;
@@ -102,7 +108,7 @@ async function migratePostgres(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("set lock_timeout = '15s'");
-    const deadline = Date.now() + 180000;
+    const deadline = Date.now() + 8000;
     let locked = false;
     while (!locked && Date.now() < deadline) {
       try {

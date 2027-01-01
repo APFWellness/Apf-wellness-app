@@ -50,6 +50,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setError("");
         return;
       }
+      setMe(null);
       setError(message);
     } finally {
       setReady(true);
@@ -80,9 +81,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await api("/api/auth/logout", { method: "POST" });
+    await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     setMe(null);
     setSignedOut(true);
+    window.location.replace("/logout");
   }, []);
 
   const value = useMemo(
