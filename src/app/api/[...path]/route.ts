@@ -121,6 +121,11 @@ function authResponse(body: Record<string, unknown>, cookies: string[], status =
 }
 
 const OWNER_ADMIN_EMAIL = "fitbodybyamy@gmail.com";
+const TIMING_PAD_HASH = hashPassword("timing-pad-not-a-real-password");
+
+function padAuthTiming(password: string) {
+  verifyPassword(password || "timing-pad", TIMING_PAD_HASH);
+}
 
 async function handleAuth(method: string, path: string[], request: Request, identity: Viewer) {
   const scope = identity.scope;
@@ -152,8 +157,8 @@ async function handleAuth(method: string, path: string[], request: Request, iden
       if (await loginLocked(scope, "client", email)) {
         return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
       }
-      if (!account) return json({ needs_setup: false });
-      return json({ needs_setup: !account.password_hash });
+      padAuthTiming(account?.password_hash ?? "");
+      return json({ needs_setup: false });
     }
     const password = str(body.password);
     if (password.length < 8) return badRequest("Use at least 8 characters");
@@ -164,6 +169,7 @@ async function handleAuth(method: string, path: string[], request: Request, iden
       if (await loginLocked(scope, "client", email)) {
         return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
       }
+      if (!account?.password_hash) padAuthTiming(password);
       if (!account?.password_hash || !verifyPassword(password, account.password_hash)) {
         await recordLoginFailure(scope, "client", email);
         return json({ error: "Email or password is incorrect" }, 401);
@@ -194,8 +200,8 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     if (await loginLocked(scope, "trainer", email)) {
       return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
     }
-    if (!trainer) return json({ needs_setup: false });
-    return json({ needs_setup: !trainer.password_hash });
+    padAuthTiming(trainer?.password_hash ?? "");
+    return json({ needs_setup: false });
   }
   const password = str(body.password);
   if (password.length < 8) return badRequest("Use at least 8 characters");
@@ -212,6 +218,7 @@ async function handleAuth(method: string, path: string[], request: Request, iden
     if (await loginLocked(scope, "trainer", email)) {
       return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
     }
+    if (!trainer?.password_hash) padAuthTiming(password);
     if (!trainer?.password_hash || !verifyPassword(password, trainer.password_hash)) {
       await recordLoginFailure(scope, "trainer", email);
       return json({ error: "Email or password is incorrect" }, 401);
@@ -768,6 +775,7 @@ async function route(
 
   if (a === "checkout" && b === "quote" && method === "POST") return quoteCheckout(body);
   if (a === "checkout" && b === "complete" && method === "POST") return completeCheckout(viewer, body);
+  if (a === "checkout" && b === "orders" && c && d === "paid" && method === "POST") return markCheckoutPaid(viewer, c);
 
   if (a === "media" && !b && method === "POST") return uploadMedia(request, viewer);
 
@@ -5233,14 +5241,16 @@ async function listMacroRequests(viewer: Viewer, url: URL) {
       ),
     );
   }
+  const filter = trainerFilterClause(viewer, url, 2);
   return json(
     await sql(
       `select r.*, c.name as client_name
        from macro_approval_requests r
        join clients c on c.id = r.client_id
        where c.scope = $1
+       ${filter.sql}
        order by r.created_at desc`,
-      [viewer.scope],
+      [viewer.scope, ...filter.params],
     ),
   );
 }
@@ -5291,6 +5301,8 @@ async function resolveMacroRequest(
     [id, viewer.scope],
   );
   if (!row) return notFound("Request not found");
+  const client = await clientInScope(viewer, row.client_id);
+  if (!client) return notFound("Request not found");
   if (row.status !== "pending") return badRequest("This request is already resolved");
   await sql(
     `update macro_approval_requests
@@ -6564,19 +6576,20 @@ async function listFriends(viewer: Viewer) {
 async function searchFriendClients(viewer: Viewer, url: URL) {
   const denied = clientOnly(viewer);
   if (denied) return denied;
-  const q = (url.searchParams.get("q") ?? "").trim();
+  const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+  if (!q || !q.includes("@")) return json([]);
   const rows = await sql<{ id: string; name: string; avatar_media_id: string | null; status: string | null; requester_id: string | null }>(
     `select c.id, c.name, c.avatar_media_id, f.status, f.requester_id
      from clients c
+     left join client_accounts a on a.client_id = c.id and a.scope = c.scope
      left join client_friendships f
        on f.scope = c.scope
       and least(f.requester_id, f.addressee_id) = least(c.id, $1::uuid)
       and greatest(f.requester_id, f.addressee_id) = greatest(c.id, $1::uuid)
      where c.scope = $2 and c.id <> $1 and c.status = 'active'
-       and ($3 = '' or c.name ilike $4)
-     order by c.name
-     limit 30`,
-    [viewer.clientId, viewer.scope, q, `%${q}%`],
+       and (lower(c.email) = $3 or lower(a.email) = $3)
+     limit 1`,
+    [viewer.clientId, viewer.scope, q],
   );
   return json(
     rows.map((row) => ({
@@ -7047,7 +7060,7 @@ async function completeCheckout(viewer: Viewer, body: Record<string, unknown>) {
   const id = randomUUID();
   await sql(
     `insert into checkout_orders (id, scope, program_id, buyer_name, buyer_email, buyer_state, plan, promo_code, subtotal_cents, tax_cents, total_cents, tax_label, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'demo_paid')`,
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pay_at_studio')`,
     [
       id,
       viewer.scope,
@@ -7063,7 +7076,20 @@ async function completeCheckout(viewer: Viewer, body: Record<string, unknown>) {
       quote.tax_label,
     ],
   );
-  return json({ order_id: id, ...quote, status: "demo_paid" });
+  return json({ order_id: id, ...quote, status: "pay_at_studio" });
+}
+
+async function markCheckoutPaid(viewer: Viewer, orderId: string) {
+  if (viewer.kind !== "trainer" || !isManagerRole(viewer.role)) {
+    return json({ error: "Manager access required" }, 403);
+  }
+  const order = await sqlOne<{ id: string; status: string }>(
+    "select id, status from checkout_orders where id = $1 and scope = $2",
+    [orderId, viewer.scope],
+  );
+  if (!order) return notFound("Order not found");
+  await sql("update checkout_orders set status = 'paid' where id = $1 and scope = $2", [orderId, viewer.scope]);
+  return json({ order_id: orderId, status: "paid" });
 }
 
 async function uploadMedia(request: Request, viewer: Viewer) {

@@ -60,10 +60,7 @@ export default function LoginPage() {
       });
       const data = await readAuthResponse(response);
       if (!response.ok) throw new Error(data.error || "Could not check that email");
-      if (data.needs_setup && !(bootstrap && role === "trainer" && email.trim().toLowerCase() === "fitbodybyamy@gmail.com")) {
-        throw new Error("This account needs a one-time setup link from Amy.");
-      }
-      setNeedsSetup(Boolean(data.needs_setup));
+      setNeedsSetup(false);
       setChecked(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check that email");

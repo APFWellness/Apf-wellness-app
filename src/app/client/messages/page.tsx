@@ -62,7 +62,7 @@ function ClientChat() {
     setFriends(data.friends);
     setIncoming(data.incoming);
     setOutgoing(data.outgoing);
-    setResults(await api<FriendCard[]>(`/api/friends/search?q=${encodeURIComponent(query)}`));
+    setResults(query.includes("@") ? await api<FriendCard[]>(`/api/friends/search?q=${encodeURIComponent(query)}`) : []);
   }
 
   async function loadFriendThread(id: string) {
@@ -207,8 +207,8 @@ function ClientChat() {
         <div className="space-y-4">
           <section className="card space-y-3 p-4">
             <h1 className="display text-3xl">Friends</h1>
-            <p className="text-sm text-muted">Search by name. Only a display name and photo are shown.</p>
-            <input className="field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients" aria-label="Search clients" />
+            <p className="text-sm text-muted">Enter the exact email of the member you want to add. A name search is not available.</p>
+            <input className="field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Exact email" aria-label="Exact email" />
             <div className="space-y-2">
               {results.map((person) => (
                 <div key={person.id} className="flex items-center justify-between gap-3 rounded-2xl bg-cream px-3 py-2">
