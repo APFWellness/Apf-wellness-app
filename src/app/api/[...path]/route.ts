@@ -39,6 +39,7 @@ import {
 } from "@/lib/studio-features";
 import { moveNoteKey } from "@/lib/move-notes";
 import { getTrainerOverview } from "@/lib/trainer-overview";
+import { markTrainerNoticeSeen, notifyTrainersOfClientLog, unseenTrainerNotices } from "@/lib/trainer-notices";
 import { ensureTrainerGroups, INACTIVE_ACCOUNT_MESSAGE, syncClientGroupMembership } from "@/lib/group-chat";
 import {
   CLIENT_COOKIE,
@@ -752,6 +753,7 @@ async function route(
   if (a === "photos" && !b && method === "POST") return addPhoto(viewer, body);
 
   if (a === "messages" && b === "unread" && method === "GET") return getUnreadMessages(viewer);
+  if (a === "trainer-notices" && b && c === "seen" && method === "POST") return markTrainerNotice(viewer, b);
   if (a === "messages" && b === "threads" && d === "read" && method === "POST") return markThreadRead(viewer, c);
   if (a === "messages" && !b && method === "GET") return getMessages(viewer, url);
   if (a === "messages" && !b && method === "POST") return sendMessage(viewer, body);
@@ -3609,6 +3611,9 @@ async function submitCheckIn(viewer: Viewer, body: Record<string, unknown>) {
        where id = $1`,
       [existing.id, ...values],
     );
+    if (viewer.kind === "client") {
+      await notifyTrainersOfClientLog(clientId, "check_in", { loggedOn: submittedOn, submissionId: existing.id });
+    }
     return json({ id: existing.id, completed: true });
   }
   const id = randomUUID();
@@ -3619,6 +3624,9 @@ async function submitCheckIn(viewer: Viewer, body: Record<string, unknown>) {
      ) values ($1,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [id, clientId, seriesId, scheduledOn, ...values],
   );
+  if (viewer.kind === "client") {
+    await notifyTrainersOfClientLog(clientId, "check_in", { loggedOn: submittedOn, submissionId: id });
+  }
   return json({ id, completed: true }, 201);
 }
 
@@ -6234,6 +6242,9 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
       "delete from body_stats where client_id = $1 and logged_on = $2::date and id <> $3",
       [clientId, day, existing.id],
     );
+    if (viewer.kind === "client") {
+      await notifyTrainersOfClientLog(clientId, "measurements", { loggedOn: day });
+    }
   } else {
     await sql(
       `insert into body_stats (
@@ -6242,6 +6253,9 @@ async function addStat(viewer: Viewer, body: Record<string, unknown>) {
        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [randomUUID(), clientId, day, weight, bodyFat, muscle, str(body.notes), chest, waist, belly, underBelly, hips, thigh],
     );
+    if (viewer.kind === "client") {
+      await notifyTrainersOfClientLog(clientId, "measurements", { loggedOn: day });
+    }
   }
   return json({ ok: true });
 }
@@ -6470,9 +6484,23 @@ async function getUnreadMessages(viewer: Viewer) {
     [viewer.scope, viewer.sub, ...filter.params],
   );
   const group = await groupUnreadLatest(viewer);
-  const unread = threads.reduce((sum, row) => sum + Number(row.unread), 0) + group.unread;
+  const notices = await unseenTrainerNotices(viewer.sub);
+  const unread = threads.reduce((sum, row) => sum + Number(row.unread), 0) + group.unread + notices.length;
   const top = threads[0];
   const groupIsNewer = group.latest && (!top?.created_at || String(group.latest.created_at) > String(top.created_at));
+  const messageLatest = groupIsNewer
+    ? group.latest
+    : top
+      ? {
+          message_id: top.message_id,
+          client_id: top.client_id,
+          name: top.name,
+          preview: (top.preview ?? "").slice(0, 140),
+          created_at: top.created_at,
+        }
+      : null;
+  const notice = notices[0] ?? null;
+  const noticeIsNewer = notice && (!messageLatest || String(notice.created_at) > String(messageLatest.created_at));
   return json({
     unread,
     threads: threads.map((row) => ({
@@ -6481,18 +6509,24 @@ async function getUnreadMessages(viewer: Viewer) {
       unread: Number(row.unread),
       preview: row.preview ?? "",
     })),
-    latest: groupIsNewer
-      ? group.latest
-      : top
+    latest: noticeIsNewer
       ? {
-          message_id: top.message_id,
-          client_id: top.client_id,
-          name: top.name,
-          preview: (top.preview ?? "").slice(0, 140),
-          created_at: top.created_at,
+          message_id: notice.id,
+          client_id: notice.client_id,
+          kind: notice.kind,
+          name: notice.name,
+          preview: notice.body,
+          href: notice.href,
+          created_at: notice.created_at,
         }
-      : null,
+      : messageLatest,
   });
+}
+
+async function markTrainerNotice(viewer: Viewer, noticeId: string) {
+  if (viewer.kind !== "trainer") return json({ error: "Coach access required" }, 403);
+  await markTrainerNoticeSeen(viewer.sub, noticeId);
+  return json({ ok: true });
 }
 
 async function sendMessage(viewer: Viewer, body: Record<string, unknown>) {

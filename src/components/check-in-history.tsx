@@ -1,20 +1,26 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckInFormModal, type CheckInSubmission } from "@/components/check-in-form";
 import { api } from "@/lib/api";
 import { formatStudioDate } from "@/lib/dates";
 
 export function CheckInHistory({ clientId }: { clientId: string }) {
+  const search = useSearchParams();
+  const submissionId = search.get("submission") || "";
   const [rows, setRows] = useState<CheckInSubmission[]>([]);
   const [open, setOpen] = useState<CheckInSubmission | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     void api<CheckInSubmission[]>(`/api/check-in-submissions?clientId=${clientId}`)
-      .then(setRows)
+      .then((next) => {
+        setRows(next);
+        setOpen(next.find((row) => row.id === submissionId) ?? null);
+      })
       .catch((err: Error) => setError(err.message));
-  }, [clientId]);
+  }, [clientId, submissionId]);
 
   return (
     <section className="card space-y-3 p-4">

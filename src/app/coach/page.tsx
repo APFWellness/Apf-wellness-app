@@ -48,6 +48,7 @@ const activityFilters = [
   { key: "all", label: "All events" },
   { key: "workout", label: "Workouts" },
   { key: "check-in", label: "Check-ins" },
+  { key: "measurements", label: "Measurements" },
   { key: "pr", label: "Personal bests" },
   { key: "nutrition", label: "Nutrition" },
   { key: "message", label: "Messages" },
