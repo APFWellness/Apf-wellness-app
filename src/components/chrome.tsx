@@ -34,7 +34,7 @@ const clientLinks = [
 export function Chrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { me, error, signedOut, ready, setView, setClient, signOut } = useSession();
+  const { me, error, signedOut, ready, setView, setClient } = useSession();
   const unread = useUnreadCount();
   const standaloneClient = me?.viewer.kind === "client" || me?.viewer.role === "Client";
   const clientMode = standaloneClient || pathname.startsWith("/client") || (pathname === "/store" && me?.prefs.view_mode === "client");
@@ -50,8 +50,20 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   }, [signedOut, standaloneClient, pathname, router, publicAuth]);
 
   if (publicAuth) return <>{children}</>;
-  if (!ready) return <p className="p-6">Opening the studio…</p>;
-  if (signedOut) return <p className="p-6">Opening sign in…</p>;
+  if (!ready || signedOut || !me) {
+    return (
+      <div className="min-h-dvh bg-cream text-ink">
+        <header className="border-b border-[#2a2a2a] bg-charcoal text-white">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+            <p className="display text-lg leading-none">APF Wellness</p>
+            <a className="tap font-bold text-blush" href="/logout">Sign out</a>
+          </div>
+        </header>
+        {error ? <p className="px-4 py-3 text-sm text-[#9b2c2c]">{error}</p> : null}
+        <p className="p-6">{signedOut ? "Opening sign in…" : "Opening the studio…"}</p>
+      </div>
+    );
+  }
   if (standaloneClient && (pathname.startsWith("/coach") || pathname === "/store")) {
     return <p className="p-6">Opening your client view…</p>;
   }
@@ -102,9 +114,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
               >
                 Account
               </Link>
-              <button className="tap font-bold text-blush" onClick={() => void signOut().then(() => router.replace("/login"))}>
+              <a className="tap font-bold text-blush" href="/logout">
                 Sign out
-              </button>
+              </a>
             </div>
           </div>
         )}

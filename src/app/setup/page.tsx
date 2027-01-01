@@ -25,12 +25,18 @@ export default function SetupPage() {
     }
     void fetch(`/api/auth/setup-token?token=${encodeURIComponent(value)}`)
       .then(async (response) => {
-        const data = (await response.json()) as {
+        const text = await response.text();
+        let data: {
           error?: string;
           name?: string;
           role?: string;
           account_type?: "trainer" | "client";
-        };
+        } = {};
+        try {
+          data = text ? (JSON.parse(text) as typeof data) : {};
+        } catch {
+          throw new Error("This setup link could not be checked. Try again.");
+        }
         if (!response.ok) throw new Error(data.error || "This setup link is invalid or has expired");
         setName(data.name || "");
         setRole(data.role || "");
@@ -51,7 +57,13 @@ export default function SetupPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token, password }),
       });
-      const data = (await response.json()) as { error?: string };
+      const text = await response.text();
+      let data: { error?: string } = {};
+      try {
+        data = text ? (JSON.parse(text) as { error?: string }) : {};
+      } catch {
+        throw new Error("The password could not be saved. Try again.");
+      }
       if (!response.ok) throw new Error(data.error || "Could not save that password");
       window.location.href = accountType === "client" ? "/client" : "/coach";
     } catch (err) {
