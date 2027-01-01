@@ -51,18 +51,11 @@ export async function requireViewer(request: Request): Promise<Viewer | Response
 
 const BUILTIN_OWNER_EMAILS = ["apfwellnesscenter@gmail.com"];
 
-/** Fail closed unless the verified signed-in email is OWNER_EMAIL or the studio owner address. */
+/** Fail closed unless the verified signed-in email is the studio owner address. */
 export function isVerifiedOwner(identity: { email?: string }): boolean {
   const signedIn = identity.email?.trim().toLowerCase() ?? "";
   if (!signedIn) return false;
-  const allowed = new Set([
-    ...BUILTIN_OWNER_EMAILS,
-    ...(process.env.OWNER_EMAIL ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  ]);
-  return allowed.has(signedIn);
+  return BUILTIN_OWNER_EMAILS.includes(signedIn);
 }
 
 export function json(data: unknown, status = 200): Response {
