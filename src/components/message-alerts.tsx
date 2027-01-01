@@ -12,9 +12,10 @@ type LatestAlert = {
   client_id: string;
   friend_id?: string;
   group_id?: string;
-  kind?: "friend_request" | "friend_accepted";
+  kind?: "friend_request" | "friend_accepted" | "measurements" | "check_in";
   name: string;
   preview: string;
+  href?: string;
   alerted?: boolean;
 };
 
@@ -36,6 +37,7 @@ export function useUnreadCount() {
 }
 
 function alertHref(kind: string | undefined, latest: LatestAlert) {
+  if (latest.href) return latest.href;
   if (kind === "client") {
     if (latest.kind === "friend_request") return "/client/messages?tab=friends";
     if (latest.kind === "friend_accepted" && latest.friend_id) return `/client/messages?friend=${latest.friend_id}`;
@@ -50,6 +52,7 @@ function alertHref(kind: string | undefined, latest: LatestAlert) {
 function alertTitle(latest: LatestAlert) {
   if (latest.kind === "friend_request") return `${latest.name} sent you a friend request`;
   if (latest.kind === "friend_accepted") return `${latest.name} accepted your friend request`;
+  if (latest.kind === "measurements" || latest.kind === "check_in") return latest.preview;
   return `New message from ${latest.name}`;
 }
 
@@ -96,14 +99,21 @@ export function MessageAlerts() {
           latest.kind === "friend_accepted" &&
           pathname.startsWith("/client/messages") &&
           search.get("friend") === latest.friend_id;
-        const viewing = viewingCoachThread || viewingClientThread || viewingFriendThread || viewingGroupThread || viewingFriendRequests || viewingAcceptedFriend;
+        const viewingNotice =
+          (latest.kind === "measurements" || latest.kind === "check_in") &&
+          Boolean(latest.href) &&
+          `${pathname}${search.toString() ? `?${search.toString()}` : ""}` === latest.href;
+        const viewing = viewingCoachThread || viewingClientThread || viewingFriendThread || viewingGroupThread || viewingFriendRequests || viewingAcceptedFriend || viewingNotice;
         if (viewing) {
           seen.current = latest.message_id;
-          if (latest.kind) await markNotice(latest.message_id, "seen");
+          if (latest.kind === "friend_request" || latest.kind === "friend_accepted") await markNotice(latest.message_id, "seen");
+          if (latest.kind === "measurements" || latest.kind === "check_in") {
+            await api(`/api/trainer-notices/${latest.message_id}/seen`, { method: "POST" }).catch(() => undefined);
+          }
           setBanner(null);
           return;
         }
-        if (latest.kind && latest.alerted && seen.current !== latest.message_id) {
+        if ((latest.kind === "friend_request" || latest.kind === "friend_accepted") && latest.alerted && seen.current !== latest.message_id) {
           seen.current = latest.message_id;
           setBanner(null);
           return;
@@ -111,7 +121,7 @@ export function MessageAlerts() {
         if (seen.current !== latest.message_id) {
           setBanner(latest);
           seen.current = latest.message_id;
-          if (latest.kind) await markNotice(latest.message_id, "alerted");
+          if (latest.kind === "friend_request" || latest.kind === "friend_accepted") await markNotice(latest.message_id, "alerted");
           const href = alertHref(me?.viewer.kind, latest);
           void showDeviceNotification(
             alertTitle(latest),
@@ -121,7 +131,10 @@ export function MessageAlerts() {
               data: { url: href },
             },
             () => {
-              if (latest.kind) void markNotice(latest.message_id, "seen");
+              if (latest.kind === "friend_request" || latest.kind === "friend_accepted") void markNotice(latest.message_id, "seen");
+              if (latest.kind === "measurements" || latest.kind === "check_in") {
+                void api(`/api/trainer-notices/${latest.message_id}/seen`, { method: "POST" }).catch(() => undefined);
+              }
               router.push(href);
             },
           );
@@ -157,12 +170,23 @@ export function MessageAlerts() {
       type="button"
       onClick={() => {
         setBanner(null);
-        if (banner.kind) void api(`/api/friends/notices/${banner.message_id}/seen`, { method: "POST" }).catch(() => undefined);
+        if (banner.kind === "friend_request" || banner.kind === "friend_accepted") {
+          void api(`/api/friends/notices/${banner.message_id}/seen`, { method: "POST" }).catch(() => undefined);
+        }
+        if (banner.kind === "measurements" || banner.kind === "check_in") {
+          void api(`/api/trainer-notices/${banner.message_id}/seen`, { method: "POST" }).catch(() => undefined);
+        }
         router.push(href);
       }}
     >
       <p className="text-sm font-bold">{alertTitle(banner)}</p>
-      <p className="truncate text-sm text-white/80">{banner.kind ? "Tap to open Chat." : banner.preview}</p>
+      <p className="truncate text-sm text-white/80">
+        {banner.kind === "measurements" || banner.kind === "check_in"
+          ? "Tap to open."
+          : banner.kind
+            ? "Tap to open Chat."
+            : banner.preview}
+      </p>
     </button>
   );
 }

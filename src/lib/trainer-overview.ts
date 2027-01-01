@@ -19,7 +19,7 @@ type AttentionKey = "incomplete" | "missed-check-ins" | "inactive" | "follow-ups
 
 type Activity = {
   id: string;
-  kind: "workout" | "check-in" | "pr" | "nutrition" | "message";
+      kind: "workout" | "check-in" | "measurements" | "pr" | "nutrition" | "message";
   client_id: string;
   client_name: string;
   action: string;
@@ -219,11 +219,18 @@ export async function getTrainerOverview(viewer: Viewer, url: URL) {
        where s.client_id = $1 and coalesce(r.done, false) = false`,
       [client.id],
     );
-    if (Number(unread?.n ?? 0) > 0 || Number(openReview?.n ?? 0) > 0) {
+    const notice = await sqlOne<{ body: string }>(
+      `select body from trainer_client_notices
+       where trainer_id = $1 and client_id = $2 and seen_at is null
+       order by created_at desc
+       limit 1`,
+      [viewer.sub, client.id],
+    );
+    if (Number(unread?.n ?? 0) > 0 || Number(openReview?.n ?? 0) > 0 || notice) {
       attention["follow-ups"].push({
         id: client.id,
         name: client.name,
-        detail: Number(unread?.n ?? 0) > 0 ? "Unread message" : "Check-in waiting for review",
+        detail: notice?.body || (Number(unread?.n ?? 0) > 0 ? "Unread message" : "Check-in waiting for review"),
       });
     }
     if (prClients.has(client.id)) {
@@ -385,7 +392,28 @@ async function recentActivities(
       action: "submitted a check-in for",
       subject: dateOnly(row.scheduled_on),
       at: row.at,
-      href: `/coach/clients/${row.client_id}`,
+      href: `/coach/clients/${row.client_id}?tab=checkins&submission=${row.id}`,
+    });
+  }
+
+  const measurements = await sql<{ id: string; client_id: string; logged_on: string }>(
+    `select id, client_id, logged_on
+     from body_stats
+     where client_id = any($1::uuid[]) and logged_on >= $2::date
+     order by logged_on desc
+     limit 40`,
+    [ids, since],
+  );
+  for (const row of measurements) {
+    activities.push({
+      id: `measurements-${row.id}`,
+      kind: "measurements",
+      client_id: row.client_id,
+      client_name: names.get(row.client_id) ?? "Client",
+      action: "logged new measurements for",
+      subject: dateOnly(row.logged_on),
+      at: `${dateOnly(row.logged_on)}T12:00:00Z`,
+      href: `/coach/clients/${row.client_id}?tab=stats`,
     });
   }
 
